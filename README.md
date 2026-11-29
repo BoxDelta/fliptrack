@@ -304,3 +304,5 @@ python tests/test_recon.py       # reconciliation sheet page + PDF
 python tests/test_linking.py     # type-to-search linking, suggestions and merging
 python tests/test_adfees.py      # promoted-listing ad fees matched to their sales
 ```
+
+**Security updates.** `pip install pip-audit && pip-audit -r requirements.txt` checks the pinned packages against the PyPI/OSV advisory databases. Rebuild with `docker compose build --pull` so the image also picks up the latest Python and Debian security patches.
