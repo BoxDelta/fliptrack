@@ -1,5 +1,11 @@
 <img width="128" height="128" alt="swap-logo-128x128" src="https://raw.githubusercontent.com/Smith-Mountain-Lake-Resale/flipdesk/main/app/static/icons/icon-512.png" />
 
+# FlipTrack
+
+> Based on flipdesk by thecreativeone91 (MIT).
+
+<!-- upstream README follows -->
+
 # FlipDesk 
 
 
