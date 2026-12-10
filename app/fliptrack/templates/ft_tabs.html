@@ -1,0 +1,7 @@
+{#- Tabs for the pages inside the current section (simple menu). -#}
+{%- set m = ft.menu(path, admin, auth_mode) -%}
+{%- if m.current and m.current.tabs|length > 1 %}
+<nav class="ft-tabs" aria-label="{{ m.current.label }}">
+  {%- for t in m.current.tabs %}<a href="{{ t.href }}" class="{{ 'on' if t.on }}">{{ t.label }}{% if t.href == '/notifications' and unread %} <span class="badge">{{ unread }}</span>{% endif %}</a>{% endfor %}
+</nav>
+{%- endif %}

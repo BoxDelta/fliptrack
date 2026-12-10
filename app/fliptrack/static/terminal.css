@@ -1,0 +1,79 @@
+/* FlipTrack Terminal theme. Loaded after app.css when FLIPTRACK_THEME = terminal; overrides only.
+   Black, JetBrains Mono, amber accent, green for profit, dense tables. */
+@font-face{font-family:"JetBrains Mono";src:url(/ft-static/fonts/JetBrainsMono-Regular.woff2) format("woff2");font-weight:400 500;font-display:swap}
+@font-face{font-family:"JetBrains Mono";src:url(/ft-static/fonts/JetBrainsMono-Bold.woff2) format("woff2");font-weight:600 800;font-display:swap}
+
+:root,:root:root{
+  --bg:#0a0a0a;--panel:#0e0e0e;--panel2:#151515;--ink:#d6d6d6;--muted:#8b8b8b;--line:#262626;
+  --accent:#ffb000;--accent-ink:#0a0a0a;--accent-soft:#2b1f00;--warn:#ff8c1a;--warn-soft:#2b1806;
+  --bad:#ff5f56;--bad-soft:#2e0f0d;--info:#5fb3ff;--info-soft:#0d1d2e;--side:#000;--side-ink:#b4b4b4;
+  --profit:#39d353;--profit-soft:#0c2412;
+  --radius:2px;--shadow:none;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+html,body{font:13px/1.4 var(--mono);font-variant-ligatures:none}
+::selection{background:var(--accent);color:var(--accent-ink)}
+a{color:var(--accent)}
+h1{font-size:18px;font-weight:700;letter-spacing:-.01em}
+h1::before{content:"> ";color:var(--accent)}
+h2{font-size:14px;font-weight:700}
+h3{font-size:11px;letter-spacing:.08em}
+
+/* sidebar */
+.side{border-right:1px solid var(--line);padding:12px 8px}
+.brand{font-size:15px;color:var(--ink);letter-spacing:.02em}
+.side nav a{padding:4px 10px;border-radius:0;border-left:2px solid transparent}
+.side nav a.on{background:#141414;color:var(--accent);border-left-color:var(--accent);font-weight:700}
+.side nav a:hover{background:#111}
+.side .sec{color:var(--muted);opacity:1;margin:12px 10px 2px}
+.side .sec::before{content:"# "}
+.badge{border-radius:2px}
+
+/* layout density */
+.main{padding:16px 20px 48px}
+.card{padding:12px;margin-bottom:12px;border-color:var(--line)}
+.grid{gap:12px}.grid>.card{margin-bottom:0}.grid{margin-bottom:12px}
+.kpi{padding:10px 12px}.kpi .l{font-size:10.5px;letter-spacing:.08em}.kpi .v{font-size:20px}
+.sub{font-size:12px}
+
+/* money: green profit, red loss */
+.pos{color:var(--profit)}.neg{color:var(--bad)}
+.pill{border-radius:2px;font-size:11px;padding:0 6px}
+.pill.listed,.pill.ok,.pill.completed,.pill.active{background:var(--profit-soft);color:var(--profit)}
+
+/* dense tables */
+table{font-size:12.5px}
+th,td{padding:3px 8px;border-bottom-color:#1c1c1c}
+th{font-size:10.5px;letter-spacing:.08em;background:#121212;color:var(--muted);border-bottom:1px solid var(--line)}
+tr:hover td{background:#141414}
+td.r,th.r{font-variant-numeric:tabular-nums}
+.thumb{width:28px;height:28px;border-radius:0}
+.tbl{border-radius:0}
+.stmt td{padding:3px 8px}
+
+/* controls */
+.btn{border-radius:0;padding:5px 11px;font-weight:600;background:transparent}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{background:#ffc233;color:var(--accent-ink)}
+.btn.sm{padding:2px 7px;font-size:11.5px}
+input[type=text],input[type=number],input[type=date],input[type=password],input[type=email],input[type=url],input[type=search],select,textarea{
+  border-radius:0;padding:6px 8px;background:#0c0c0c}
+input:focus,select:focus,textarea:focus{outline:1px solid var(--accent);border-color:var(--accent)}
+.tabs a{padding:6px 10px}
+.flash,.note{border-radius:0;border-left:3px solid currentColor}
+.note{border-left-color:var(--info)}.note.warn{border-left-color:var(--warn)}.note.bad{border-left-color:var(--bad)}
+.step,.ta-list,details.ta-pop[open]>.ta-panel,.install-hint{border-radius:0}
+.ta-panel,.ta-list,.ta-form{font-family:var(--mono);font-size:13px}
+code,.mono{font-size:12px}
+
+/* phone */
+@media(max-width:760px){
+  .mtop{border-bottom:1px solid var(--line)}
+  .main{padding-top:10px}
+  .side nav a{padding:9px 12px}
+  h1{font-size:16px}
+  .kpi .v{font-size:17px}
+  th,td{padding:4px 6px}
+}

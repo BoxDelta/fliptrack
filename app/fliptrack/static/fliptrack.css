@@ -1,0 +1,28 @@
+/* FlipTrack branding, loaded with every theme (after app.css). */
+.brand .dot{background:url(/ft-static/logo.svg) center/cover no-repeat;color:transparent;font-size:0;border-radius:6px}
+
+/* Simple menu (FLIPTRACK_SIMPLE_NAV): section tabs and the phone bottom bar. */
+.ft-tabs{display:flex;gap:2px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:-4px 0 14px}
+.ft-tabs a{padding:6px 11px;color:var(--muted);border-bottom:2px solid transparent;font-weight:600;white-space:nowrap}
+.ft-tabs a:hover{color:var(--ink);text-decoration:none}
+.ft-tabs a.on{color:var(--ink);border-bottom-color:var(--accent)}
+.ft-bottom{display:none}
+.ft-aging td{border:0;padding:4px 6px}
+.ft-aging .bar i.old{background:var(--bad)}
+.ft-recent .ft-title{display:inline-block;max-width:220px;vertical-align:bottom}
+@media(max-width:760px){
+  .ft-tabs{flex-wrap:nowrap;overflow-x:auto;margin:-2px -12px 12px;padding:0 12px;scrollbar-width:none}
+  .ft-tabs::-webkit-scrollbar{display:none}
+  .ft-recent .ft-wide{display:none}
+  .ft-recent .ft-title{max-width:150px}
+  .ft-bottom{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--side);border-top:1px solid var(--line);
+    padding-bottom:env(safe-area-inset-bottom)}
+  .ft-bottom a,.ft-bottom button{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 0 8px;
+    color:var(--side-ink);background:none;border:0;font:inherit;font-size:11px;cursor:pointer;text-decoration:none}
+  .ft-bottom .i{font-size:18px;line-height:1.1}
+  .ft-bottom .on{color:var(--accent)}
+  .ft-bottom .badge{position:absolute;margin:-2px 0 0 26px;font-size:10px}
+  body:has(.ft-bottom) .main{padding-bottom:calc(env(safe-area-inset-bottom) + 76px)}
+  body:has(.ft-bottom) .mtop [data-nav-toggle],body:has(.ft-bottom) .mtop a[href="/scan"]{display:none}
+  body:has(.ft-bottom) .mtop{padding-left:calc(env(safe-area-inset-left) + 14px)}
+}

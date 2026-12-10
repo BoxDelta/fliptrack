@@ -1,0 +1,6 @@
+.venv/
+.dev/
+__pycache__/
+*.pyc
+/data/
+/config/

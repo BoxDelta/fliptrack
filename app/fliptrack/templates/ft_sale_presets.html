@@ -1,0 +1,40 @@
+{#- Quick-fill buttons for local sales (included in flipdesk's sale_form.html). -#}
+{%- set presets = ft.sale_presets() %}
+{%- if presets %}
+<div class="card ft-presets">
+  <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
+    <span class="muted small" style="margin-right:4px">Quick fill:</span>
+    {% for p in presets %}<button type="button" class="btn sm" data-ft-preset="{{ p.name }}" data-fee="{{ p.fee_pct }}">{{ p.name }}{% if p.fee_pct %} · {{ p.fee_pct|round(1) }}%{% endif %}</button>{% endfor %}
+  </div>
+  <div class="help small">Sets the marketplace, fees{% if presets|selectattr('fee_pct')|list %} (from the price){% else %} to $0{% endif %} and no shipping. Change the list under Settings → FlipTrack.</div>
+</div>
+<script>
+(() => {
+const script = document.currentScript;
+document.addEventListener('DOMContentLoaded', () => {
+  const form = script.closest('form');
+  const $ = (n) => form.querySelector(`[name="${n}"]`);
+  let active = null;
+  const fill = () => {
+    if (!active) return;
+    const price = parseFloat($('sale_price').value) || 0;
+    $('marketplace_fees').value = (price * active.fee / 100).toFixed(2);
+  };
+  const apply = (btn) => {
+    active = { fee: parseFloat(btn.dataset.fee) || 0 };
+    const sel = $('marketplace'), name = btn.dataset.ftPreset;
+    if (![...sel.options].some(o => o.value === name)) sel.add(new Option(name, name), 0);
+    sel.value = name;
+    for (const n of ['shipping_charged', 'shipping_cost', 'ad_fees', 'tax_collected']) $(n).value = '0';
+    fill();
+    form.querySelectorAll('[data-ft-preset]').forEach(b => b.classList.toggle('primary', b === btn));
+  };
+  form.addEventListener('click', (e) => { const b = e.target.closest('[data-ft-preset]'); if (b) apply(b); });
+  $('sale_price').addEventListener('input', fill);
+  $('marketplace_fees').addEventListener('input', () => { active = null; });
+  $('marketplace').addEventListener('change', () => { active = null; form.querySelectorAll('[data-ft-preset]').forEach(b => b.classList.remove('primary')); });
+  apply(form.querySelector('[data-ft-preset]'));  // new sale: default to the first local preset
+});
+})();
+</script>
+{%- endif %}

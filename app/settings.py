@@ -90,6 +90,12 @@ REGISTRY: dict[str, tuple] = {
     "BACKUP_ENABLED": ("true", "bool", False, "system", "Nightly database backup", "SQLite: copies the DB to /data/backups. External DB: writes a JSON export to /data/backups."),
     "BACKUP_KEEP": ("14", "int", False, "system", "Backups to keep", ""),
     "BACKUP_HOUR": ("3", "int", False, "system", "Backup hour (0–23, container TZ)", ""),
+    # ---- FlipTrack (edited at /settings/fliptrack)
+    "FLIPTRACK_THEME": ("terminal", "choice:terminal,classic", False, "fliptrack", "Theme", "Terminal: black, monospace, amber accent. Classic: the original flipdesk look."),
+    "FLIPTRACK_SIMPLE_NAV": ("true", "bool", False, "fliptrack", "Simple menu", "Sidebar shows only Dashboard, Inventory, Sales and Settings (plus Listings when eBay is shown), with the other pages as tabs inside them, and a bottom tab bar on phones. Off = the original flipdesk menu."),
+    "FLIPTRACK_CATEGORIES": ("GPU, CPU, RAM, Storage, Motherboard, PSU, Case, Cooler, Monitor, Laptop, Whole PC, Peripherals, Other", "str", False, "fliptrack", "Item categories", "Comma-separated. Suggested in the item form's Category field (you can still type anything)."),
+    "FLIPTRACK_SALE_PRESETS": ("Facebook Marketplace=0, Kijiji=0, Craigslist=0, Cash=0", "str", False, "fliptrack", "Sale presets", "Quick-fill buttons on Record a sale: Name=fee %, comma-separated. A preset sets the marketplace, fills fees from the price and zeroes shipping."),
+    "FLIPTRACK_HIDE_EBAY": ("true", "bool", False, "fliptrack", "Hide eBay features", "Hides eBay menu links and pages and stops scheduled eBay sync, relist and promote jobs. Nothing is deleted."),
 }
 
 _cache: dict[str, str | None] = {}

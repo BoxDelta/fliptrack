@@ -1,0 +1,99 @@
+# CODEMAP — FlipTrack (fork of flipdesk 1.6.2)
+
+Canonical build files are at the repo root (`Dockerfile`, `docker-compose*.yml`, `requirements.txt`).
+`app/Dockerfile`, `app/docker-compose*.yml`, `app/requirements.txt` are stale older copies — ignore them.
+
+## Request flow (template → database)
+
+1. Browser hits a URL → `app/main.py` `auth_guard` middleware: public paths (`web.PUBLIC_PATHS`) pass; otherwise loads `User` from session, enforces MFA enrolment and admin-only paths (`web.ADMIN_PATHS`), counts unread `Notification`s into `request.state.unread`.
+2. FastAPI routes to a handler in `app/routers/*.py`; handlers take `db: Session = Depends(db.get_db)` (one SQLAlchemy session per request).
+3. GET: handler queries models (`app/models.py`) directly or via `app/services/*`, then `web.render(request, "x.html", ctx)` → Jinja2 template in `app/templates/` extending `base.html` (sidebar nav, `static/app.css`, `static/app.js`). `render` injects `user`, `csrf`, `flashes`, `admin`, `unread`; filters `money`, `pct`, `dt`.
+4. POST: template form includes hidden `_csrf`; handler calls `await web.form(request)` (CSRF check) → mutates model objects → `db.commit()` → `web.redirect(url, request, "flash msg")` (303, PRG pattern).
+5. DB: `app/db.py` engine (SQLite WAL by default, `/data/flipdesk.db`; Postgres/MariaDB via env). `init_db()` on startup runs `create_all` + auto-adds new nullable columns — no Alembic.
+6. Settings: `settings.get(KEY)` reads env > `config.yml` > `settings` table > `REGISTRY` default (15 s cache). Edited in `/settings` grouped by REGISTRY group.
+7. Background: `services/scheduler.py` (APScheduler, in-process, single worker) runs eBay sync, automations, backups, issue alerts.
+
+Example: `ledger.html` form → `POST /ledger/save` (`routers/ledger.py`) → `web.form` → `Expense` row → commit → redirect `/ledger` → `GET /ledger` queries `Expense` → `render("ledger.html")`.
+
+## Core modules
+
+- `app/main.py` — FastAPI app, lifespan (init_db, backfills, scheduler), auth middleware, router registration list.
+- `app/web.py` — Jinja env + filters, `render`, `form` (CSRF), `flash`, `redirect`, public/admin path lists.
+- `app/db.py` — engine, `SessionLocal`, `get_db`, `init_db` (create tables + add-column migration).
+- `app/config.py` — env/config.yml loading, `DATA_DIR`, `CONFIG_DIR`, `DATABASE_URL`, `APP_NAME`, `AUTH_MODE`.
+- `app/settings.py` — `REGISTRY` of UI-editable settings (key → default, type, secret, group, label, help), `get`/`set_one`/`set_many`.
+- `app/util.py` — dates, money formatting, password hashing, field encryption.
+- `app/cli.py` — break-glass admin commands (`python -m app.cli`).
+
+## Routers (`app/routers/`)
+
+- `account.py` — `/account*`: profile, password, MFA/TOTP, recovery codes, passkeys.
+- `auth.py` — `/setup`, `/login`, `/login/mfa`, `/logout`, OIDC login/callback, passkey sign-in.
+- `data.py` — `/data*`: CSV/JSON export & import, restore, backups.
+- `ebay_setup.py` — `/settings/ebay*`, `/ebay/connect|callback|manual-code|declined`, `/sync/{job}`, `/ebay/account-deletion`, `/privacy`. **eBay**
+- `inventory.py` — `/inventory*` (list, new, detail, edit, delete, write-off, note, merge, quick-edit), `/bulk-buys*`, `/listings` (eBay), `/uploads/{path}`.
+- `ledger.py` — `/ledger*` expenses, `/mileage*`.
+- `linking.py` — `/api/search/listings|items`, link listing ⇄ item. **eBay**
+- `locations.py` — `/locations*` shelf locations, QR labels (HTML/PDF), `/l/{code}`, `/scan`.
+- `pwa.py` — manifest, service worker, offline page, favicons.
+- `recon.py` — `/inventory/reconcile` shelf-count sheet (HTML/PDF).
+- `reports.py` — `/` dashboard, `/reports/income`, `/reports/tax`.
+- `sales.py` — `/sales*` list, manual sale, detail, edit, delete.
+- `system.py` — `/settings` (+ per-group save), users, alerts test, OIDC test, `/automations`, `/issues`, `/notifications`, `/jobs`.
+
+## Models (`app/models.py`)
+
+- `User` (`users`) — local/OIDC accounts, admin flag, TOTP, session epoch.
+- `Passkey` (`passkeys`) — WebAuthn credentials → users.
+- `Setting` (`settings`) — key/value store behind `settings.py`.
+- `EbayAccount` (`ebay_accounts`) — OAuth tokens for the connected seller. **eBay**
+- `Location` (`locations`) — shelf/bin with QR code.
+- `BulkBuy` (`bulk_buys`) — lot purchase whose cost is allocated across items.
+- `Item` (`items`) — inventory item: cost, status, SKU → location, bulk_buy.
+- `Listing` (`listings`) — eBay listing mirror → item. **eBay**
+- `ItemEvent` (`item_events`) — per-item history log → item.
+- `Sale` (`sales`) — sale/order with price, fees, shipping, profit → item.
+- `FinanceTransaction` (`finance_transactions`) — raw eBay finances rows (fees, labels, ads). **eBay**
+- `Expense` (`expenses`) — ledger expense with receipt → item/bulk_buy.
+- `MileageEntry` (`mileage`) — business miles.
+- `AutomationLog` (`automation_log`) — relist/reprice/promote actions. **eBay**
+- `Notification` (`notifications`) — in-app alerts (unread badge).
+- `JobRun` (`job_runs`) — scheduler run history.
+- `DeletionNotice` (`deletion_notices`) — eBay marketplace account-deletion notices. **eBay**
+
+## Services (`app/services/`)
+
+- `authn.py` — sessions, login/MFA steps, TOTP, recovery codes, throttling.
+- `automations.py` — end-and-relist, repricing, delayed promotion. **eBay**
+- `data_io.py` — full JSON export/import, CSV import/export, backups.
+- `ebay.py` — eBay OAuth + REST + Trading API client. **eBay**
+- `issues.py` — error detection (unlinked, missing cost, etc.) + alerts.
+- `labels.py` — QR label layouts, HTML + PDF.
+- `linking.py` — listing ⇄ item linking, search, suggestions, merge. **eBay**
+- `locations.py` — location codes, assignment, scan parsing, backfill.
+- `notify.py` — notifications + ntfy/Discord/webhook/email push.
+- `oidc.py` — OpenID Connect SSO client + user provisioning.
+- `passkeys.py` — WebAuthn registration/authentication.
+- `recon.py` — reconciliation rows + PDF.
+- `reports.py` — profit summaries, insights, income statement, tax report, data checks.
+- `scheduler.py` — APScheduler jobs: sync, automations, backups, alerts.
+- `sync.py` — pull listings, orders, finances from eBay; fee attribution. **eBay**
+
+## Front end
+
+- `app/templates/base.html` — layout + sidebar `nav()` macro; every page extends it.
+- `app/static/app.css`, `app/static/app.js` — single stylesheet and script; `chart.umd.min.js`, `jsQR.js` vendored.
+
+## FlipTrack additions (`app/fliptrack/`)
+
+- `hooks.py` — `install(app)`: everything that wires FlipTrack in (see CLAUDE.md hook points); `EBAY_PATHS`, `hide_ebay()`.
+- `models.py` — FlipTrack tables: `ItemDetail` (`ft_item_details`: item_id PK/FK cascade, serial).
+- `local.py` — local selling: `categories()`, `sale_presets()` (FLIPTRACK_SALE_PRESETS "Name=fee%"), `sync_marketplaces()`, serial get/set/find.
+- `routers/items.py` — wraps flipdesk's item create/edit POSTs to save the serial.
+- `routers/ft_settings.py` — `/settings/fliptrack` (theme, simple menu, hide eBay, categories, sale presets); saving reschedules jobs.
+- `routers/dashboard.py` — `/` FlipTrack dashboard when the simple menu is on (KPI tiles, stock aging, recent sales); else, or with `?period=`, falls through to flipdesk's `reports.dashboard`. flipdesk's dashboard is also at `/reports/overview`.
+- `nav.py` — simple menu map: `SECTIONS` (sidebar section → tabs → flipdesk paths, with admin/ebay/account flags) and `menu(path, …)` which picks the current section/tab. Templates `ft_sidebar.html`, `ft_tabs.html`, `ft_bottombar.html` (phone).
+- `routers/branding.py` — FlipTrack manifest, favicon and apple-touch-icon (override flipdesk's pwa routes).
+- `templates/ft_settings.html`.
+- `static/` (served at `/ft-static`) — `fliptrack.css` (logo mark, section tabs, phone bottom bar), `terminal.css` (Terminal theme), `logo.svg`, `icons/*.png`, `fonts/` JetBrains Mono woff2 (OFL, `fonts/OFL.txt`).
+- Tests: `tests/test_fliptrack.py`, `tests/test_ft_local.py`.
