@@ -50,6 +50,21 @@ class _Ft:
     def simple_nav(self) -> bool:
         return settings.get("FLIPTRACK_SIMPLE_NAV") is True
 
+    def categories(self) -> list[str]:
+        from .local import categories
+        return categories()
+
+    def sale_presets(self) -> list[dict]:
+        from .local import sale_presets, sync_marketplaces
+        sync_marketplaces()
+        return sale_presets()
+
+    def serial(self, item_id: int | None) -> str:
+        from ..db import SessionLocal
+        from .local import get_serial
+        with SessionLocal() as db:
+            return get_serial(db, item_id)
+
     def menu(self, path: str, admin: bool, auth_mode: str) -> dict:
         from .nav import menu
         return menu(path, admin=admin, ebay=not hide_ebay(), account=auth_mode != "none")
@@ -90,8 +105,10 @@ def install(app: FastAPI) -> None:
     app.user_middleware.append(Middleware(BaseHTTPMiddleware, dispatch=_ebay_guard))
     if "/ft-static/" not in web.PUBLIC_PATHS:
         web.PUBLIC_PATHS = web.PUBLIC_PATHS + ("/ft-static/",)
-    from .routers import branding, dashboard, ft_settings
-    for r in (branding.router, dashboard.router, ft_settings.router):
+    from .local import sync_marketplaces
+    sync_marketplaces()
+    from .routers import branding, dashboard, ft_settings, items
+    for r in (branding.router, dashboard.router, ft_settings.router, items.router):
         app.include_router(r)
 
 

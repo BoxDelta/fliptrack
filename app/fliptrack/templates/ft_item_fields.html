@@ -1,0 +1,4 @@
+{#- Extra item-form fields (included in flipdesk's item_form.html). -#}
+<datalist id="ft-categories">{% for c in ft.categories() %}<option value="{{ c }}">{% endfor %}</datalist>
+<div class="field"><label>Serial number</label><input type="text" name="ft_serial" maxlength="120" class="mono" value="{{ ft.serial(it.id) }}" autocomplete="off">
+  <div class="help">Log it when you buy, to spot stolen or swapped parts.</div></div>

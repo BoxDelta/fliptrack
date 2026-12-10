@@ -4,7 +4,7 @@
 <div class="topbar">
   <div class="row" style="align-items:flex-start">
     {% if it.photo or it.image_url %}<img src="{{ '/uploads/' ~ it.photo if it.photo else it.image_url }}" style="width:88px;height:88px;border-radius:10px;object-fit:cover" referrerpolicy="no-referrer" alt="">{% endif %}
-    <div><h1>{{ it.title }}</h1><div class="sub">{{ status_pill(it.status) }} · #{{ it.id }}{% if it.sku %} · SKU <span class="mono">{{ it.sku }}</span>{% endif %}{% if it.bulk_buy %} · bulk buy <a href="/bulk-buys/{{ it.bulk_buy_id }}">{{ it.bulk_buy.name }}</a>{% endif %}</div></div>
+    <div><h1>{{ it.title }}</h1><div class="sub">{{ status_pill(it.status) }} · #{{ it.id }}{% if it.sku %} · SKU <span class="mono">{{ it.sku }}</span>{% endif %}{% if it.bulk_buy %} · bulk buy <a href="/bulk-buys/{{ it.bulk_buy_id }}">{{ it.bulk_buy.name }}</a>{% endif %}{% include "ft_item_sub.html" %}</div></div>
   </div>
   <div class="row">
     <a class="btn" href="/sales/new?item={{ it.id }}">Record a sale</a>

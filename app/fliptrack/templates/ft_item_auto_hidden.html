@@ -1,0 +1,5 @@
+{#- eBay hidden: keep the item's eBay automation settings unchanged on save (the card isn't shown). -#}
+{% if it.relist_enabled %}<input type="hidden" name="relist_enabled" value="on">{% endif %}
+{% if it.reprice_enabled %}<input type="hidden" name="reprice_enabled" value="on">{% endif %}
+{% if it.promote_enabled %}<input type="hidden" name="promote_enabled" value="on">{% endif %}
+<input type="hidden" name="min_price" value="{{ it.min_price if it.min_price is not none else '' }}">

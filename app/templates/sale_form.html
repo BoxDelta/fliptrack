@@ -3,6 +3,7 @@
 {% block content %}
 <div class="topbar"><div><h1>Record a sale</h1><div class="sub">For any marketplace — Amazon, Poshmark, Mercari, Etsy, Facebook, in person…{% if not ft.hide_ebay %} eBay sales come in automatically.{% endif %}</div></div></div>
 <form method="post" action="/sales/new">{{ csrf_input() }}
+{% include "ft_sale_presets.html" %}
 {% include "_sale_fields.html" %}
 <div class="card" id="newitem">
   <h2>Inventory item</h2>

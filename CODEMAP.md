@@ -87,10 +87,13 @@ Example: `ledger.html` form → `POST /ledger/save` (`routers/ledger.py`) → `w
 ## FlipTrack additions (`app/fliptrack/`)
 
 - `hooks.py` — `install(app)`: everything that wires FlipTrack in (see CLAUDE.md hook points); `EBAY_PATHS`, `hide_ebay()`.
-- `routers/ft_settings.py` — `/settings/fliptrack` (theme, hide eBay, simple menu); saving reschedules jobs.
+- `models.py` — FlipTrack tables: `ItemDetail` (`ft_item_details`: item_id PK/FK cascade, serial).
+- `local.py` — local selling: `categories()`, `sale_presets()` (FLIPTRACK_SALE_PRESETS "Name=fee%"), `sync_marketplaces()`, serial get/set/find.
+- `routers/items.py` — wraps flipdesk's item create/edit POSTs to save the serial.
+- `routers/ft_settings.py` — `/settings/fliptrack` (theme, simple menu, hide eBay, categories, sale presets); saving reschedules jobs.
 - `routers/dashboard.py` — `/` FlipTrack dashboard when the simple menu is on (KPI tiles, stock aging, recent sales); else, or with `?period=`, falls through to flipdesk's `reports.dashboard`. flipdesk's dashboard is also at `/reports/overview`.
 - `nav.py` — simple menu map: `SECTIONS` (sidebar section → tabs → flipdesk paths, with admin/ebay/account flags) and `menu(path, …)` which picks the current section/tab. Templates `ft_sidebar.html`, `ft_tabs.html`, `ft_bottombar.html` (phone).
 - `routers/branding.py` — FlipTrack manifest, favicon and apple-touch-icon (override flipdesk's pwa routes).
 - `templates/ft_settings.html`.
 - `static/` (served at `/ft-static`) — `fliptrack.css` (logo mark, section tabs, phone bottom bar), `terminal.css` (Terminal theme), `logo.svg`, `icons/*.png`, `fonts/` JetBrains Mono woff2 (OFL, `fonts/OFL.txt`).
-- Tests: `tests/test_fliptrack.py`.
+- Tests: `tests/test_fliptrack.py`, `tests/test_ft_local.py`.

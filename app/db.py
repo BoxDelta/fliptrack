@@ -62,6 +62,7 @@ def init_db() -> None:
     works identically on SQLite, PostgreSQL and MySQL/MariaDB.
     """
     from . import models  # noqa: F401  (register models)
+    from .fliptrack import models as _ft_models  # noqa: F401  (FlipTrack tables)
 
     wait_for_db()
     Base.metadata.create_all(engine)

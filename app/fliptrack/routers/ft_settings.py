@@ -24,4 +24,7 @@ async def save(request: Request, db: Session = Depends(get_db)):
     f = await form(request)
     settings.set_many(db, _save_group(f, GROUP))
     scheduler.reschedule()  # eBay jobs start/stop with FLIPTRACK_HIDE_EBAY
+    from ..local import sync_marketplaces
+    settings.invalidate()
+    sync_marketplaces()
     return redirect("/settings/fliptrack", request, "FlipTrack settings saved.")
