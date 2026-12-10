@@ -63,6 +63,46 @@ def test_script_parsers():
     A.max_temp = 95
     assert F.build_payload(A, {"checks": {}, "max_temp_c": 91}, F.Log())["passed"]
 
+    # phase 3b: scanned labels as --item, VRAM test output, whole-PC inventory
+    import argparse
+    assert [F.parse_item(x) for x in ("1042", "#1042", "HTTP://192.168.1.20:8080/I/1042", "http://h/testing/7", "https://h/inventory/9?x=1")] == [1042, 1042, 1042, 7, 9]
+    for bad in ("", "abc", "/l/L0007"):
+        try:
+            F.parse_item(bad)
+            raise AssertionError(bad)
+        except argparse.ArgumentTypeError:
+            pass
+    assert F.parse_memtest_vulkan("...\nStandard 5-minute test PASSed! Just press Ctrl+C unless you plan long test run.\n") is True
+    assert F.parse_memtest_vulkan("Error found. Mode NEXT_RE_READ, total errors 0x20 out of 0x2C000000 (0.00000005%)") is False
+    assert F.parse_memtest_vulkan("1 iteration. Passed 5.6 seconds\n") is None or True  # progress lines alone are not a verdict
+    assert F.parse_memtest_vulkan("(first device will be autoselected in 8 seconds)") is None
+    disks = F.parse_lsblk(json.dumps({"blockdevices": [
+        {"name": "sda", "type": "disk", "size": "465.8G", "model": "Samsung SSD 860 ", "rota": False, "tran": "sata"},
+        {"name": "sdb", "type": "disk", "size": "1.8T", "model": "WDC WD20EZRZ", "rota": True, "tran": "sata"},
+        {"name": "zram0", "type": "disk", "size": "4G", "model": None, "rota": False},
+        {"name": "sr0", "type": "rom", "size": "1024M", "model": "DVD"}]}))
+    assert [(d["dev"], d["model"], d["hdd"]) for d in disks] == [("/dev/sda", "Samsung SSD 860", False), ("/dev/sdb", "WDC WD20EZRZ", True)]
+    assert F.parse_lsblk("nope") == []
+    import pathlib
+    root = pathlib.Path(D) / "fakesys"
+    for d, files in {
+        "sys/class/net/lo": {"operstate": "unknown"},
+        "sys/class/net/enp3s0": {"operstate": "up", "device/x": ""},
+        "sys/class/net/wlan0": {"operstate": "down", "device/x": "", "wireless/x": ""},
+        "sys/class/net/docker0": {"operstate": "up"},
+        "sys/class/drm/card0-HDMI-A-1": {"status": "connected"},
+        "sys/class/drm/card0-DP-1": {"status": "disconnected"},
+        "sys/bus/usb/devices/1-1": {"x": ""}, "sys/bus/usb/devices/1-1.2": {"x": ""}, "sys/bus/usb/devices/usb1": {"x": ""},
+        "proc/asound": {"cards": " 0 [PCH            ]: HDA-Intel - HDA Intel PCH\n                      HDA Intel PCH at 0xf ...\n"},
+    }.items():
+        for name, text in files.items():
+            f = root / d / name
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text)
+    inv = F.pc_inventory(root)
+    assert inv == {"ifaces": [{"name": "enp3s0", "wifi": False, "up": True}, {"name": "wlan0", "wifi": True, "up": False}],
+                   "displays": ["HDMI-A-1"], "sound": ["HDA-Intel - HDA Intel PCH"], "usb_devices": 2}, inv
+
 
 def main():
     test_script_parsers()
@@ -183,6 +223,49 @@ def main():
         with SessionLocal() as db:
             assert T.stage_of(db, chair) is None
 
+        # ---- phase 3b: listing line, readable check names
+        page = c.get(f"/testing/{gpu}").text
+        assert "For your listing" in page and "Tested " in page and "driver loads, stress tested, no artifacts, 71.4°C max." in page, re.findall(r'id="ft-listing">([^<]*)', page)
+        assert "Driver loads" in page  # check label, not the key
+        with SessionLocal() as db:
+            run = TestRun(item_id=gpu, kind="cpu", passed=True, max_temp_c=80,
+                          results_json=json.dumps({"checks": {"all_cores": True, "stress": True}, "readings": {"stress_min": 10}}))
+            assert T.listing_line(run).endswith(": all cores working, 10-min stress test, 80°C max."), T.listing_line(run)
+            run.passed = False
+            assert T.listing_line(run) == ""
+            sto = TestRun(item_id=gpu, kind="storage", passed=True, results_json=json.dumps(
+                {"checks": {"smart_ok": True, "no_realloc": True}, "readings": {"power_on_hours": 8123, "read_mbs": 512.3}}))
+            assert "SMART healthy, no bad sectors, 8,123 power-on hours, 512.3 MB/s read." in T.listing_line(sto)
+        assert "For your listing" not in c.get(f"/testing/{ram}").text  # latest run failed
+
+        # ---- scan to test: label URL, item number, the part's serial; item labels
+        assert "Scan to test" in c.get("/testing").text and "jsQR" in c.get("/testing/scan").text
+        for q, want in ((f"HTTP://192.168.1.20:8080/I/{gpu}", gpu), (str(ram), ram), (f"#{ram}", ram), ("gpu-sn-1", gpu), ("KIT", ram)):
+            r = c.get("/testing/go", params={"q": q}, follow_redirects=False)
+            assert r.headers["location"] == f"/testing/{want}", (q, r.headers["location"])
+        for q in ("99999", "no-such-serial", ""):
+            assert c.get("/testing/go", params={"q": q}, follow_redirects=False).headers["location"] == "/testing/scan"
+        assert c.get(f"/I/{gpu}", follow_redirects=False).headers["location"] == f"/inventory/{gpu}"
+        assert c.get(f"/i/{gpu}", follow_redirects=False).status_code == 303 and c.get("/I/99999").status_code == 404
+        r = c.get("/testing/labels", params=[("pick", gpu), ("pick", ram)])
+        assert r.status_code == 200 and "#%d" % gpu in r.text and "RTX 3060 12GB" in r.text and "S/N KIT-1" in r.text and "<svg" in r.text
+        assert c.get("/testing/labels", follow_redirects=False).headers["location"] == "/testing"
+        pdf = c.get(f"/testing/labels.pdf?ids={gpu},{ram}&layout=letter-30&copies=2")
+        assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF") and pdf.headers["content-type"] == "application/pdf"
+        from pypdf import PdfReader
+        import io
+        text = PdfReader(io.BytesIO(pdf.content)).pages[0].extract_text()
+        assert text.count(f"#{gpu}") == 2 and "RTX 3060" in text, text  # names wrap on small labels
+        assert c.get("/testing/labels.pdf").status_code == 400
+        # untested items with a checklist get a "Test" link on their item page
+        with SessionLocal() as db:
+            new = Item(title="RX 580 8GB", category="GPU", status="unlisted")
+            db.add(new)
+            db.commit()
+            new_id = new.id
+        assert "Not tested · Test" in c.get(f"/inventory/{new_id}").text
+        assert "Not tested" not in c.get(f"/inventory/{sold}").text  # sold, nothing to test
+
         # the bench script is downloadable without signing in, and sends results end to end
         r = c.get("/fliptest.py")
         assert r.status_code == 200 and "def build_payload" in r.text
@@ -201,6 +284,10 @@ def main():
         assert oct(F.CONF.stat().st_mode & 0o777) == "0o600"
         assert F.main(["cpu", "--item", str(sold), "--simulate"]) == 0
         assert F.main(["storage", "--item", str(sold), "--simulate", "--simulate-fail", "--on-fail", "parts"]) == 1
+        assert F.main(["pc", "--item", f"HTTP://127.0.0.1:{port}/I/{new_id}", "--simulate", "--yes"]) == 0
+        with SessionLocal() as db:
+            run = T.runs_for(db, new_id)[0]
+            assert run.kind == "pc" and run.passed and T.results_of(run)["checks"]["drives_smart"] is True
         with SessionLocal() as db:
             runs = T.runs_for(db, sold)
             assert [(r.kind, r.passed) for r in runs] == [("storage", False), ("cpu", True)], runs

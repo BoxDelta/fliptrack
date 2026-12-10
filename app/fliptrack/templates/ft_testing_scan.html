@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Scan to test{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Scan to test</h1><div class="sub">Scan an item's FlipTrack label (or the part's own serial barcode) to open its checklist.</div></div>
+  <div class="row"><a class="btn" href="/testing">← Testing</a></div></div>
+<div class="grid g2">
+  <div class="card" style="padding:0;overflow:hidden">
+    <div class="scanbox" id="scanbox"><video id="video" playsinline muted></video><div class="aim"></div><div class="scanmsg" id="scanmsg">Starting camera…</div></div>
+  </div>
+  <div class="card">
+    <h2>Or type / use a USB scanner</h2>
+    <form method="get" action="/testing/go" class="row">
+      <input type="text" name="q" id="q" autofocus autocomplete="off" placeholder="1042, a label URL, or a serial number" style="flex:1;min-width:200px">
+      <button class="btn primary">Open</button>
+    </form>
+    <p class="muted small">USB barcode scanners type what they read and press Enter, so with this box selected a scan opens the item straight away.</p>
+  </div>
+</div>
+<style>
+  .scanbox{position:relative;background:#000;aspect-ratio:4/3;display:grid;place-items:center}
+  .scanbox video{width:100%;height:100%;object-fit:cover;display:block}
+  .aim{position:absolute;inset:18% 24%;border:3px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.28)}
+  .scanbox.hit .aim{border-color:#3fae77}
+  .scanmsg{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#fff;font-size:13px;text-shadow:0 1px 3px #000;padding:0 12px}
+</style>
+<script src="/static/jsQR.js?v={{ V }}" defer></script>
+<script>
+window.addEventListener('load', () => {
+  const video = document.getElementById('video'), box = document.getElementById('scanbox'), msg = document.getElementById('scanmsg');
+  const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let stream = null, done = false, detector = null;
+  const go = (text) => { if (done || !text) return; done = true; box.classList.add('hit'); msg.textContent = 'Found: opening…';
+    if (navigator.vibrate) navigator.vibrate(40); if (stream) stream.getTracks().forEach(t => t.stop());
+    location.href = '/testing/go?q=' + encodeURIComponent(text); };
+  async function tick() {
+    if (done || !stream) return;
+    if (video.readyState >= 2) {
+      try {
+        if (detector) { const c = await detector.detect(video); if (c.length) return go(c[0].rawValue); }
+        else if (window.jsQR) {
+          const scale = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight));
+          const w = Math.round(video.videoWidth * scale), h = Math.round(video.videoHeight * scale);
+          canvas.width = w; canvas.height = h; ctx.drawImage(video, 0, 0, w, h);
+          const code = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
+          if (code) return go(code.data);
+        }
+      } catch (e) { /* keep trying */ }
+    }
+    requestAnimationFrame(tick);
+  }
+  (async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg.textContent = 'No camera here (it needs https or localhost): type or use a USB scanner.'; return; }
+    try {
+      if ('BarcodeDetector' in window) detector = new BarcodeDetector({ formats: ['qr_code', 'code_128', 'code_39', 'ean_13', 'data_matrix'] });
+    } catch (e) { detector = null; }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      video.srcObject = stream; await video.play(); msg.textContent = 'Point at an item label or serial barcode'; tick();
+    } catch (e) { msg.textContent = 'Camera unavailable: type or use a USB scanner.'; }
+  })();
+});
+</script>
+{% endblock %}

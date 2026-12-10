@@ -4,7 +4,7 @@
 <div class="topbar"><div><h1>{{ it.title }}</h1>
   <div class="sub"><a href="/inventory/{{ it.id }}">#{{ it.id }}</a>{% if it.category %} · {{ it.category }}{% endif %}{% if serial %} · S/N <span class="mono">{{ serial }}</span>{% endif %}
     · {% if stage %}<span class="ft-stage {{ stage }}">{{ stages[stage] }}</span>{% else %}<span class="muted">not tested</span>{% endif %}</div></div>
-  <div class="row"><a class="btn" href="/testing">← Testing</a></div>
+  <div class="row"><a class="btn" href="/testing/labels?ids={{ it.id }}">🏷 Print label</a><a class="btn" href="/testing">← Testing</a></div>
 </div>
 
 <div class="grid g2">
@@ -43,6 +43,11 @@
 </div>
 
 <div>
+{% if listing %}<div class="card">
+  <h2>For your listing</h2>
+  <p id="ft-listing">{{ listing }}</p>
+  <button type="button" class="btn sm" onclick="navigator.clipboard.writeText(document.getElementById('ft-listing').innerText).then(() => { this.textContent = 'Copied ✓'; setTimeout(() => this.textContent = 'Copy', 1500) })">Copy</button>
+</div>{% endif %}
 <div class="card">
   <h2>Results</h2>
   {% for r in runs %}
@@ -50,7 +55,7 @@
       <div><b class="{{ 'pos' if r.run.passed else 'neg' }}">{{ '✓ Passed' if r.run.passed else '✗ Failed' }}</b>
         <span class="muted small">· {{ r.summary }} · {{ r.run.run_at|dt('%Y-%m-%d %H:%M') }} UTC · {{ 'bench script' if r.run.source == 'bench' else 'checklist' }}</span></div>
       {% if r.res.fail_reasons %}<ul class="small neg">{% for x in r.res.fail_reasons %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
-      {% if r.res.checks %}<div class="small">{% for k, v in r.res.checks.items() %}<span class="ft-chk {{ 'ok' if v is sameas true else ('bad' if v is sameas false else '') }}">{{ '✓' if v is sameas true else ('✗' if v is sameas false else '·') }} {{ k|replace('_', ' ') }}{% if v is not boolean %}: {{ v }}{% endif %}</span> {% endfor %}</div>{% endif %}
+      {% if r.res.checks %}<div class="small">{% for k, v in r.res.checks.items() %}<span class="ft-chk {{ 'ok' if v is sameas true else ('bad' if v is sameas false else '') }}">{{ '✓' if v is sameas true else ('✗' if v is sameas false else '·') }} {{ check_labels.get(k, k|replace('_', ' ')) }}{% if v is not boolean %}: {{ v }}{% endif %}</span> {% endfor %}</div>{% endif %}
       {% if r.res.readings %}<div class="small muted">{% for k, v in r.res.readings.items() %}{{ k|replace('_', ' ') }} {{ v }}{{ '' if loop.last else ' · ' }}{% endfor %}</div>{% endif %}
       {% if r.res.model or r.res.host %}<div class="small muted">{{ r.res.model or '' }}{% if r.res.host %} · on {{ r.res.host }}{% endif %}{% if r.res.tool %} · {{ r.res.tool }}{% endif %}</div>{% endif %}
       {% if r.res.serial_mismatch %}<div class="small neg">⚠ {{ r.res.serial_mismatch }}</div>{% endif %}

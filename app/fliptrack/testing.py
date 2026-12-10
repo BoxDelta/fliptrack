@@ -297,3 +297,71 @@ def counts(db: Session) -> dict:
         if r["stage"] in out:
             out[r["stage"]] += 1
     return out
+
+
+# ---------- wording: check names, and a line to paste into a listing
+
+CHECK_LABELS = {c.key: c.label for cl in CHECKLISTS.values() for c in cl["checks"]}
+CHECK_LABELS.update({
+    "os": "Boots to the OS", "drives_smart": "Drives pass SMART", "gpu_driver": "GPU driver loads", "gpu_stress": "GPU stress test",
+    "wifi_seen": "Wi-Fi adapter found", "audio_seen": "Sound card found", "audio": "Audio plays", "display_ports": "Display outputs work",
+    "ram_size": "Full RAM detected", "network": "Network works",
+})
+
+# Passed checks → short phrases for a listing, in this order.
+LISTING_PHRASES = [
+    ("post", "POSTs"), ("os", "boots to the OS"), ("boots", "boots"), ("driver", "driver loads"), ("gpu_driver", "GPU driver loads"),
+    ("all_cores", "all cores working"), ("stress", "{stress}"), ("gpu_stress", "GPU stress tested"), ("no_artifacts", "no artifacts"),
+    ("fans", "fans quiet"), ("vram", "VRAM test passed"), ("detected", "full capacity detected"), ("memtest", "memtest passed"),
+    ("smart_ok", "SMART healthy"), ("no_realloc", "no bad sectors"), ("drives_smart", "drives pass SMART"), ("rails", "rails in spec"),
+    ("quiet", "no coil whine"), ("no_smell", "no burnt smell"), ("ports", "all USB ports work"), ("network", "networking works"),
+    ("audio", "audio works"), ("display_ports", "all display outputs work"),
+]
+
+
+def listing_line(run: TestRun | None) -> str:
+    """e.g. "Tested Dec 10, 2026: driver loads, 20-min stress test, no artifacts, VRAM test passed, 71°C max." ("" unless passed)."""
+    if run is None or not run.passed:
+        return ""
+    res = results_of(run)
+    checks, rd = res.get("checks") or {}, res.get("readings") or {}
+    mins = rd.get("stress_min")
+    parts = [ph.format(stress=f"{mins:g}-min stress test" if isinstance(mins, (int, float)) and mins else "stress tested")
+             for key, ph in LISTING_PHRASES if checks.get(key) is True]
+    if run.max_temp_c is not None:
+        parts.append(f"{run.max_temp_c:g}°C max")
+    if isinstance(rd.get("power_on_hours"), (int, float)):
+        parts.append(f"{rd['power_on_hours']:,.0f} power-on hours")
+    if isinstance(rd.get("read_mbs"), (int, float)):
+        parts.append(f"{rd['read_mbs']:g} MB/s read")
+    if not parts:
+        return ""
+    at = run.run_at or utcnow()
+    return f"Tested {at:%b} {at.day}, {at:%Y}: {', '.join(parts)}."
+
+
+# ---------- scanning and labels
+
+def item_from_code(db: Session, text: str) -> int | None:
+    """Item id from a scan or typed text: a label URL (…/I/1042), an item/test page URL, 1042 or #1042,
+    or the part's own serial number (exact match first, then a unique partial match)."""
+    import re
+
+    from .local import find_by_serial
+    t = (text or "").strip()
+    m = re.search(r"/(?:i|inventory|testing)/(\d+)\b", t, re.I) or re.fullmatch(r"#?\s*(\d{1,9})", t)
+    if m:
+        iid = int(m.group(1))
+        return iid if db.get(Item, iid) else None
+    if len(t) >= 3:
+        exact = db.query(ItemDetail.item_id).filter(ItemDetail.serial.ilike(t)).all()
+        if len(exact) == 1:
+            return exact[0][0]
+        found = find_by_serial(db, t)
+        if len(found) == 1:
+            return found[0]
+    return None
+
+
+def item_url(base: str, item_id: int) -> str:
+    return f"{base}/i/{item_id}"

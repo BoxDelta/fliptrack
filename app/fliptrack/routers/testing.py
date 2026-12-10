@@ -8,11 +8,14 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from sqlalchemy.orm import Session
 
 from ...db import get_db
 from ...models import Item
+from ...services import labels as L
+from ...services import locations as locsvc
+from ...util import utcnow
 from ...web import form, redirect, render
 from .. import testing as T
 from ..local import get_serial
@@ -36,6 +39,71 @@ def queue_page(request: Request, stage: str = "", db: Session = Depends(get_db))
         "labels": {k: v["label"] for k, v in T.CHECKLISTS.items()}, "summary": T.summary})
 
 
+# ---------- scan to test, item QR labels (must come before /testing/{iid})
+
+@router.get("/i/{iid}")
+@router.get("/I/{iid}")  # labels upper-case the URL (compact QR)
+def item_link(iid: int, db: Session = Depends(get_db)):
+    """What a phone camera opens when it scans an item label: the item's page."""
+    _item(db, iid)
+    return redirect(f"/inventory/{iid}")
+
+
+@router.get("/testing/scan")
+def scan_page(request: Request):
+    return render(request, "ft_testing_scan.html", {})
+
+
+@router.get("/testing/go")
+def scan_go(request: Request, q: str = "", db: Session = Depends(get_db)):
+    """Scanned or typed code → that item's test page (label URL, item number or the part's serial)."""
+    iid = T.item_from_code(db, q)
+    if iid is None:
+        return redirect("/testing/scan", request, f"No item found for “{q.strip()[:80]}”." if q.strip() else "Scan or type something first.", "err")
+    return redirect(f"/testing/{iid}")
+
+
+def _label_items(request: Request, db: Session) -> tuple[list[dict], dict, dict]:
+    p = request.query_params
+    raw = (p.get("ids") or "").replace(" ", "").split(",") + p.getlist("pick")  # ids=1,2 or ticked boxes (pick=1&pick=2)
+    ids = list(dict.fromkeys(int(x) for x in raw if x.isdigit()))[:500]
+    items = db.query(Item).filter(Item.id.in_(ids)).order_by(Item.id).all() if ids else []
+    base = locsvc.public_base(request)
+    labs = []
+    for it in items:
+        sn = get_serial(db, it.id)
+        sub = " · ".join(x for x in (it.category or "", f"S/N {sn}" if sn else "") if x)
+        labs.append({"name": (it.title or "Item")[:70], "code": f"#{it.id}", "sub": sub, "url": T.item_url(base, it.id)})
+    try:
+        copies = max(1, min(int(p.get("copies") or 1), 20))
+        skip = max(0, min(int(p.get("skip") or 0), 29))
+    except ValueError:
+        copies, skip = 1, 0
+    opts = {"layout": p.get("layout") if p.get("layout") in L.LAYOUTS else "2x1-1", "copies": copies, "skip": skip,
+            "ids": ",".join(str(i.id) for i in items)}
+    return L.expand(labs, copies), L.layout(opts["layout"]), opts
+
+
+@router.get("/testing/labels")
+def labels_page(request: Request, db: Session = Depends(get_db)):
+    labs, lay, opts = _label_items(request, db)
+    if not labs:
+        return redirect("/testing", request, "Tick at least one item to print labels for.", "err")
+    first = labs[0]
+    return render(request, "ft_item_labels.html", {"labs": labs, "lay": lay, "opts": opts, "layouts": L.LAYOUTS,
+                                                    "preview": L.qr_svg(first["url"]), "first": first})
+
+
+@router.get("/testing/labels.pdf")
+def labels_pdf(request: Request, db: Session = Depends(get_db)):
+    labs, lay, opts = _label_items(request, db)
+    if not labs:
+        raise HTTPException(400, "No items selected.")
+    data = L.pdf(labs, lay["key"], opts["skip"], True)
+    name = f"fliptrack-item-labels-{utcnow():%Y%m%d}.pdf"
+    return Response(data, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{name}"'})
+
+
 @router.get("/testing/{iid}")
 def item_page(request: Request, iid: int, kind: str = "", db: Session = Depends(get_db)):
     it = _item(db, iid)
@@ -44,6 +112,7 @@ def item_page(request: Request, iid: int, kind: str = "", db: Session = Depends(
     return render(request, "ft_testing_item.html", {
         "it": it, "kind": kind, "checklists": T.CHECKLISTS, "stage": T.stage_of(db, iid), "stages": T.STAGES,
         "runs": [{"run": r, "res": T.results_of(r), "summary": T.summary(r)} for r in runs],
+        "listing": T.listing_line(runs[0]) if runs else "", "check_labels": T.CHECK_LABELS,
         "serial": get_serial(db, iid), "has_token": bool(T.bench_token())})
 
 

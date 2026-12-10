@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Item labels{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Item labels</h1><div class="sub">{{ opts.ids.split(',')|length }} item{{ '' if opts.ids.split(',')|length == 1 else 's' }} · scanning a label opens the item; <b>Scan to test</b> opens its checklist.</div></div>
+  <div class="row"><a class="btn" href="/testing">← Testing</a></div></div>
+<div class="grid g2">
+<div class="card">
+  <form method="get" action="/testing/labels" class="stack">
+    <input type="hidden" name="ids" value="{{ opts.ids }}">
+    <div class="field"><label>Label size</label><select name="layout" onchange="this.form.submit()">
+      {% for k, v in layouts.items() %}<option value="{{ k }}" {{ 'selected' if k == lay.key }}>{{ v[0] }}</option>{% endfor %}</select></div>
+    <div class="fields">
+      <div class="field"><label>Copies each</label><input type="number" name="copies" min="1" max="20" value="{{ opts.copies }}"></div>
+      <div class="field"><label>Skip spots (used sheet)</label><input type="number" name="skip" min="0" max="29" value="{{ opts.skip }}"></div>
+    </div>
+    <div class="row"><button class="btn">Update</button>
+      <a class="btn primary" href="/testing/labels.pdf?{{ request.url.query }}" target="_blank" rel="noopener">Open PDF to print</a></div>
+  </form>
+  <p class="muted small">Print the PDF at 100% (actual size). Small thermal labels (2″×1″) fit on most parts and anti-static bags.</p>
+</div>
+<div class="card">
+  <h2>Preview</h2>
+  <div class="ft-label-prev"><div class="qr">{{ preview|safe }}</div>
+    <div><b>{{ first.name }}</b><div class="mono">{{ first.code }}</div><div class="small muted">{{ first.sub }}</div></div></div>
+  <ul class="small muted" style="margin-top:10px">{% for l in labs[:12] %}<li>{{ l.code }} {{ l.name }}{% if l.sub %} · {{ l.sub }}{% endif %}</li>{% endfor %}{% if labs|length > 12 %}<li>…{{ labs|length - 12 }} more</li>{% endif %}</ul>
+</div>
+</div>
+{% endblock %}

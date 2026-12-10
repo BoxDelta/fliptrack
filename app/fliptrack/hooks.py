@@ -71,11 +71,15 @@ class _Ft:
             return None
         from ..db import SessionLocal
         from . import testing
+        from ..models import Item
         with SessionLocal() as db:
             stage = testing.stage_of(db, item_id)
             runs = testing.runs_for(db, item_id)
             if not stage and not runs:
-                return None
+                it = db.get(Item, item_id)
+                if it is None or testing.kind_for(it.category) is None or it.status not in ("unlisted", "listed"):
+                    return None
+                return {"stage": "untested", "label": "Not tested · Test", "summary": "Open its test checklist"}
             return {"stage": stage or "testing", "label": "Tested ✓" if stage == "ready" else testing.STAGES.get(stage or "testing"),
                     "summary": testing.summary(runs[0] if runs else None)}
 
