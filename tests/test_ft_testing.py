@@ -1,0 +1,221 @@
+"""FlipTrack phase 3, testing: checklists, results API, stages, the fliptest bench script.
+
+Run: .venv/bin/python tests/test_ft_testing.py
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import tempfile
+import threading
+
+D = tempfile.mkdtemp()
+os.environ.update(DATA_DIR=f"{D}/data", CONFIG_DIR=f"{D}/config", AUTH_MODE="none")
+os.environ.pop("FLIPTRACK_HIDE_EBAY", None)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "app", "fliptrack", "bench"))
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+import fliptest as F  # noqa: E402
+from app.main import app  # noqa: E402
+
+
+def csrf(html: str) -> str:
+    return re.search(r'name="_csrf" value="([^"]+)"', html).group(1)
+
+
+def test_script_parsers():
+    g = F.parse_nvidia_smi("NVIDIA GeForce RTX 3060, 12288, 1323521045123, 41, 550.54\n")
+    assert g == [{"name": "NVIDIA GeForce RTX 3060", "vram_gb": 12.0, "serial": "1323521045123", "temp_c": 41.0, "driver": "550.54"}], g
+    assert F.parse_nvidia_smi("GTX 1060, 6144, [N/A], 38, 535\n")[0]["serial"] == ""
+    sensors = {"k10temp-pci-00c3": {"Adapter": "PCI", "Tctl": {"temp1_input": 71.25}, "Tccd1": {"temp3_input": 69}},
+               "amdgpu-pci-0300": {"edge": {"temp1_input": 64.0}, "junction": {"temp2_input": 78.0}},
+               "nvme-pci-0100": {"Composite": {"temp1_input": 45}}}
+    assert F.parse_sensors(json.dumps(sensors), "cpu") == 71.2
+    assert F.parse_sensors(json.dumps(sensors), "gpu") == 78.0
+    assert F.parse_sensors("not json") is None
+    sata = {"model_name": "Samsung SSD 860 EVO 500GB", "serial_number": "S3Z1NB0K", "smart_status": {"passed": True},
+            "power_on_time": {"hours": 8123},
+            "ata_smart_attributes": {"table": [{"name": "Reallocated_Sector_Ct", "raw": {"value": 2}},
+                                               {"name": "Current_Pending_Sector", "raw": {"value": 0}}]}}
+    s = F.parse_smart(json.dumps(sata))
+    assert (s["model"], s["serial"], s["smart_ok"], s["power_on_hours"], s["bad_sectors"]) == ("Samsung SSD 860 EVO 500GB", "S3Z1NB0K", True, 8123, 2), s
+    nvme = {"model_name": "WD Blue SN570", "serial_number": "X1", "smart_status": {"passed": True}, "power_on_time": {"hours": 50},
+            "nvme_smart_health_information_log": {"media_errors": 0, "percentage_used": 3, "critical_warning": 0}}
+    s = F.parse_smart(json.dumps(nvme))
+    assert s["bad_sectors"] == 0 and s["percentage_used"] == 3
+    assert F.parse_lscpu("Model name:  AMD Ryzen 5 5600\nCPU(s):  12\nOn-line CPU(s) list: 0-11\n")["threads"] == 12
+
+    # pass/fail decisions
+    class A:  # parsed args
+        kind, max_temp, on_fail, simulate = "gpu", None, "repair", False
+    log = F.Log()
+    p = F.build_payload(A, {"checks": {"driver": True, "stress": True}, "max_temp_c": 72}, log)
+    assert p["passed"] and p["fail_reasons"] == [] and "PASSED" in p["log"]
+    p = F.build_payload(A, {"checks": {"driver": True}, "max_temp_c": 91}, F.Log())
+    assert not p["passed"] and "over the 85°C limit" in p["fail_reasons"][0]
+    p = F.build_payload(A, {"checks": {"stress": False}, "max_temp_c": None}, F.Log())
+    assert not p["passed"] and p["fail_reasons"] == ["Check failed: stress"]
+    A.max_temp = 95
+    assert F.build_payload(A, {"checks": {}, "max_temp_c": 91}, F.Log())["passed"]
+
+
+def main():
+    test_script_parsers()
+
+    from app.db import SessionLocal
+    from app.fliptrack import testing as T
+    from app.fliptrack.models import ItemDetail, ItemStage, TestRun
+    from app.models import Item
+
+    assert [T.kind_for(c) for c in ("GPU", "Graphics card", "RAM", "SSD", "Storage", "PSU", "Whole PC", "Laptop", "Monitor", "Case", None)] == \
+        ["gpu", "gpu", "ram", "storage", "storage", "psu", "pc", "pc", None, None, None]
+
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            items = [Item(title="RTX 3060 12GB", category="GPU", status="unlisted"),
+                     Item(title="16GB DDR4 kit", category="RAM", status="unlisted"),
+                     Item(title="Office chair", category="Other", status="unlisted"),
+                     Item(title="Sold GPU", category="GPU", status="sold")]
+            db.add_all(items)
+            db.commit()
+            gpu, ram, chair, sold = (i.id for i in items)
+            db.add(ItemDetail(item_id=ram, serial="KIT-1"))
+            db.commit()
+
+        # Testing is a section of the simple menu, with the queue as its first tab
+        html = c.get("/testing").text
+        assert '<a href="/testing" class="on"><span>Testing</span></a>' in html, re.findall(r'<a href="/testing"[^>]*>', html)
+        assert "RTX 3060 12GB" in html and "16GB DDR4 kit" in html
+        assert "Office chair" not in html and "Sold GPU" not in html  # no checklist / not in stock
+        assert "Untested <span class=\"muted\">2</span>" in html
+
+        # the checklist page picks the kind from the category
+        html = c.get(f"/testing/{gpu}").text
+        assert '<option value="gpu" selected>' in html and 'name="c_no_artifacts"' in html and 'name="c_max_temp_c"' in html
+        assert "Not set up yet" in html
+        assert 'name="c_memtest"' in c.get(f"/testing/{chair}?kind=ram").text
+
+        # ---- bench API: token required
+        assert c.post(f"/api/items/{gpu}/tests", json={"kind": "gpu", "passed": True}).status_code == 401  # no token made yet
+        bench = c.get("/settings/fliptrack/bench").text
+        assert "No token yet" in bench and "/fliptest.py" in bench
+        r = c.post("/settings/fliptrack/bench/token", data={"_csrf": csrf(bench)}, follow_redirects=False)
+        assert r.status_code == 303
+        tok = T.bench_token()
+        assert tok.startswith("ftb_") and tok in c.get("/settings/fliptrack/bench").text
+        H = {"Authorization": f"Bearer {tok}"}
+        assert c.post(f"/api/items/{gpu}/tests", json={"kind": "gpu", "passed": True}, headers={"Authorization": "Bearer nope"}).status_code == 401
+        assert c.post(f"/api/items/{gpu}/tests", json={"kind": "gpu", "passed": True}).status_code == 401
+        assert c.post("/api/items/99999/tests", json={"kind": "gpu", "passed": True}, headers=H).status_code == 404
+        for bad in ({"kind": "toaster", "passed": True}, {"kind": "gpu"}, {"kind": "gpu", "passed": "yes"},
+                    {"kind": "gpu", "passed": True, "max_temp_c": "hot"}, {"kind": "gpu", "passed": True, "on_fail": "bin"}, [1]):
+            r = c.post(f"/api/items/{gpu}/tests", json=bad, headers=H)
+            assert r.status_code == 422, (bad, r.status_code, r.text)
+        assert c.post(f"/api/items/{gpu}/tests", content=b"{not json", headers={**H, "Content-Type": "application/json"}).status_code == 400
+
+        # a passing bench result: stored, serial filled in, log saved, stage → ready
+        payload = {"kind": "gpu", "passed": True, "max_temp_c": 71.4, "checks": {"driver": True, "stress": True, "no_artifacts": True},
+                   "readings": {"vram_gb": 12}, "fail_reasons": [], "serial": "GPU-SN-1", "model": "NVIDIA GeForce RTX 3060",
+                   "tool": "fliptest 0.1", "host": "bench", "log": "stress ok\n<script>x</script>\n", "on_fail": "repair"}
+        r = c.post(f"/api/items/{gpu}/tests", json=payload, headers=H)
+        assert r.status_code == 201, r.text
+        assert r.json()["stage"] == "ready" and r.json()["passed"] is True
+        with SessionLocal() as db:
+            run = db.query(TestRun).filter_by(item_id=gpu).one()
+            assert run.kind == "gpu" and run.max_temp_c == 71.4 and run.source == "bench"
+            assert db.get(ItemDetail, gpu).serial == "GPU-SN-1"
+            assert db.get(ItemStage, gpu).stage == "ready"
+            log_url = f"/testing/runs/{run.id}/log"
+        lr = c.get(log_url)
+        assert lr.status_code == 200 and lr.headers["content-type"].startswith("text/plain") and "<script>x</script>" in lr.text
+        page = c.get(f"/testing/{gpu}").text
+        assert "✓ Passed" in page and "GPU tested" in page and "71.4°C max" in page and log_url in page and "NVIDIA GeForce RTX 3060" in page
+        item_page = c.get(f"/inventory/{gpu}").text
+        assert "Tested ✓" in item_page and "S/N <span class=\"mono\">GPU-SN-1</span>" in item_page
+
+        # a failing result moves the item to parts when asked; a different serial is flagged, not overwritten
+        r = c.post(f"/api/items/{ram}/tests", headers=H, json={"kind": "ram", "passed": False, "serial": "OTHER",
+                                                               "fail_reasons": ["memtester reported errors"], "on_fail": "parts"})
+        assert r.status_code == 201 and r.json()["stage"] == "parts"
+        page = c.get(f"/testing/{ram}").text
+        assert "✗ Failed" in page and "memtester reported errors" in page and "Item has S/N KIT-1, the test read OTHER" in page
+        with SessionLocal() as db:
+            assert db.get(ItemDetail, ram).serial == "KIT-1"
+        assert "Parts only" in c.get(f"/inventory/{ram}").text
+
+        # queue filters
+        assert "RTX 3060 12GB" in c.get("/testing?stage=ready").text and "16GB DDR4" not in c.get("/testing?stage=ready").text
+        assert "16GB DDR4" in c.get("/testing?stage=parts").text
+
+        # ---- manual checklist: everything ticked → ready; one missing → repair
+        html = c.get(f"/testing/{chair}?kind=psu").text
+        form = {"_csrf": csrf(html), "kind": "psu", "c_rails": "on", "c_quiet": "on", "verdict": "auto", "on_fail": "repair", "note": "bench PSU tester"}
+        r = c.post(f"/testing/{chair}", data={**form, "c_no_smell": "on"})  # follow the redirect, like a browser
+        assert "Saved: passed. Item moved to Ready." in r.text
+        with SessionLocal() as db:
+            assert T.stage_of(db, chair) == "ready"
+        page = c.post(f"/testing/{chair}", data=form).text
+        with SessionLocal() as db:
+            run = T.runs_for(db, chair)[0]
+            assert not run.passed and T.stage_of(db, chair) == "repair"
+            assert T.results_of(run)["fail_reasons"] == ["Not ticked: No burning smell"]
+        assert "Item moved to Repair" in page and "bench PSU tester" in page
+        assert "Office chair" in c.get("/testing").text  # has a stage now, so it's listed
+        # verdict override and a numeric reading
+        c.post(f"/testing/{chair}", data={**form, "kind": "gpu", "verdict": "pass", "c_max_temp_c": "66.5"})
+        with SessionLocal() as db:
+            run = T.runs_for(db, chair)[0]
+            assert run.passed and run.max_temp_c == 66.5 and T.stage_of(db, chair) == "ready"
+        r = c.post(f"/testing/{chair}", data={**form, "kind": "nope"}, follow_redirects=True)
+        assert "Pick what kind of part this is." in r.text
+
+        # set the stage by hand, and clear it
+        html = c.get(f"/testing/{chair}").text
+        c.post(f"/testing/{chair}/stage", data={"_csrf": csrf(html), "stage": "parts"})
+        with SessionLocal() as db:
+            assert T.stage_of(db, chair) == "parts"
+        c.post(f"/testing/{chair}/stage", data={"_csrf": csrf(html), "stage": ""})
+        with SessionLocal() as db:
+            assert T.stage_of(db, chair) is None
+
+        # the bench script is downloadable without signing in, and sends results end to end
+        r = c.get("/fliptest.py")
+        assert r.status_code == 200 and "def build_payload" in r.text
+
+        # end to end: fliptest --simulate → a real HTTP server running the app
+        import uvicorn
+        srv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="error", lifespan="off"))
+        t = threading.Thread(target=srv.run, daemon=True)
+        t.start()
+        while not srv.started:
+            pass
+        port = srv.servers[0].sockets[0].getsockname()[1]
+        os.environ["XDG_CONFIG_HOME"] = f"{D}/xdg"
+        F.CONF = __import__("pathlib").Path(f"{D}/xdg/fliptest.conf")
+        assert F.main(["setup", "--server", f"http://127.0.0.1:{port}", "--token", tok]) == 0
+        assert oct(F.CONF.stat().st_mode & 0o777) == "0o600"
+        assert F.main(["cpu", "--item", str(sold), "--simulate"]) == 0
+        assert F.main(["storage", "--item", str(sold), "--simulate", "--simulate-fail", "--on-fail", "parts"]) == 1
+        with SessionLocal() as db:
+            runs = T.runs_for(db, sold)
+            assert [(r.kind, r.passed) for r in runs] == [("storage", False), ("cpu", True)], runs
+            assert T.stage_of(db, sold) == "parts" and db.get(ItemDetail, sold).serial == f"SIM-{sold}"
+            assert "SIMULATED" in open(T.log_dir() / runs[0].log_path).read()
+        try:
+            F.main(["gpu", "--item", str(gpu), "--simulate", "--token", "wrong"])
+            raise AssertionError("expected refusal")
+        except SystemExit as e:
+            assert "refused the result (401)" in str(e)
+        srv.should_exit = True
+        t.join(timeout=5)
+
+    print("ok")
+
+
+if __name__ == "__main__":
+    main()

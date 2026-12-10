@@ -1,1 +1,2 @@
 {%- if it.category %} · {{ it.category }}{% endif %}{% set sn = ft.serial(it.id) %}{% if sn %} · S/N <span class="mono">{{ sn }}</span>{% endif -%}
+{%- set tb = ft.test_badge(it.id) %}{% if tb %} · <a href="/testing/{{ it.id }}" class="ft-stage {{ tb.stage }}" title="{{ tb.summary }}">{{ tb.label }}</a>{% endif -%}

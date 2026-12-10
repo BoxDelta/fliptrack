@@ -65,6 +65,20 @@ class _Ft:
         with SessionLocal() as db:
             return get_serial(db, item_id)
 
+    def test_badge(self, item_id: int | None) -> dict | None:
+        """Testing stage of an item for its page subtitle: {stage, label, summary}, or None."""
+        if not item_id:
+            return None
+        from ..db import SessionLocal
+        from . import testing
+        with SessionLocal() as db:
+            stage = testing.stage_of(db, item_id)
+            runs = testing.runs_for(db, item_id)
+            if not stage and not runs:
+                return None
+            return {"stage": stage or "testing", "label": "Tested ✓" if stage == "ready" else testing.STAGES.get(stage or "testing"),
+                    "summary": testing.summary(runs[0] if runs else None)}
+
     def menu(self, path: str, admin: bool, auth_mode: str) -> dict:
         from .nav import menu
         return menu(path, admin=admin, ebay=not hide_ebay(), account=auth_mode != "none")
@@ -103,12 +117,14 @@ def install(app: FastAPI) -> None:
     app.mount("/ft-static", StaticFiles(directory=str(STATIC)), name="ft-static")
     # Innermost middleware: runs after auth_guard, so signed-out users still get the login page.
     app.user_middleware.append(Middleware(BaseHTTPMiddleware, dispatch=_ebay_guard))
-    if "/ft-static/" not in web.PUBLIC_PATHS:
-        web.PUBLIC_PATHS = web.PUBLIC_PATHS + ("/ft-static/",)
+    # /ft-static/: icons and CSS. /fliptest.py: the bench script (no secrets). /api/items/: only the
+    # bench results route lives there, and it checks the bench token itself (routers/testing.py).
+    extra = tuple(p for p in ("/ft-static/", "/fliptest.py", "/api/items/") if p not in web.PUBLIC_PATHS)
+    web.PUBLIC_PATHS = web.PUBLIC_PATHS + extra
     from .local import sync_marketplaces
     sync_marketplaces()
-    from .routers import branding, dashboard, ft_settings, items
-    for r in (branding.router, dashboard.router, ft_settings.router, items.router):
+    from .routers import branding, dashboard, ft_settings, items, testing
+    for r in (branding.router, dashboard.router, testing.router, ft_settings.router, items.router):
         app.include_router(r)
 
 

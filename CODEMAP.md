@@ -87,13 +87,16 @@ Example: `ledger.html` form → `POST /ledger/save` (`routers/ledger.py`) → `w
 ## FlipTrack additions (`app/fliptrack/`)
 
 - `hooks.py` — `install(app)`: everything that wires FlipTrack in (see CLAUDE.md hook points); `EBAY_PATHS`, `hide_ebay()`.
-- `models.py` — FlipTrack tables: `ItemDetail` (`ft_item_details`: item_id PK/FK cascade, serial).
+- `models.py` — FlipTrack tables: `ItemDetail` (`ft_item_details`: item_id PK/FK cascade, serial); `TestRun` (`ft_tests`: item_id, kind, passed, max_temp_c, results_json, log_path, source bench|manual, run_at); `ItemStage` (`ft_item_stage`: item_id PK, stage testing|ready|repair|parts — kept here, not in flipdesk's items.status).
 - `local.py` — local selling: `categories()`, `sale_presets()` (FLIPTRACK_SALE_PRESETS "Name=fee%"), `sync_marketplaces()`, serial get/set/find.
 - `routers/items.py` — wraps flipdesk's item create/edit POSTs to save the serial.
+- `testing.py` — testing (phase 3): `CHECKLISTS` per kind (gpu, ram, storage, cpu, psu, pc), `kind_for(category)`, bench token (`FLIPTRACK_BENCH_TOKEN`, `token_ok`), `parse_bench` / `parse_manual` → `record()` (stores the run, log under `DATA_DIR/test_logs/`, fills a missing serial or flags a mismatch, sets the stage: passed → ready, failed → repair or parts), `queue()`.
+- `routers/testing.py` — `/testing` (queue with stage filters), `/testing/{id}` (checklist form, results, stage), `/testing/runs/{id}/log`, `/settings/fliptrack/bench` (token, setup commands; admin via /settings), `/fliptest.py` (script download, public), `POST /api/items/{id}/tests` (public to the session check; bench token required).
+- `bench/fliptest.py` — bench script for a Linux test PC, stdlib only: `setup`, `gpu`, `cpu`, `ram`, `storage` (`--simulate`, `--dry-run`, `--on-fail parts`); parsers for nvidia-smi, `sensors -j`, `smartctl -j`, lscpu are pure functions (tested).
 - `routers/ft_settings.py` — `/settings/fliptrack` (theme, simple menu, hide eBay, categories, sale presets); saving reschedules jobs.
 - `routers/dashboard.py` — `/` FlipTrack dashboard when the simple menu is on (KPI tiles, stock aging, recent sales); else, or with `?period=`, falls through to flipdesk's `reports.dashboard`. flipdesk's dashboard is also at `/reports/overview`.
 - `nav.py` — simple menu map: `SECTIONS` (sidebar section → tabs → flipdesk paths, with admin/ebay/account flags) and `menu(path, …)` which picks the current section/tab. Templates `ft_sidebar.html`, `ft_tabs.html`, `ft_bottombar.html` (phone).
 - `routers/branding.py` — FlipTrack manifest, favicon and apple-touch-icon (override flipdesk's pwa routes).
-- `templates/ft_settings.html`.
+- `templates/ft_settings.html`; testing: `ft_testing.html`, `ft_testing_item.html`, `ft_bench.html`; `ft_item_sub.html` also shows the test stage badge.
 - `static/` (served at `/ft-static`) — `fliptrack.css` (logo mark, section tabs, phone bottom bar), `terminal.css` (Terminal theme), `logo.svg`, `icons/*.png`, `fonts/` JetBrains Mono woff2 (OFL, `fonts/OFL.txt`).
-- Tests: `tests/test_fliptrack.py`, `tests/test_ft_local.py`.
+- Tests: `tests/test_fliptrack.py`, `tests/test_ft_local.py`, `tests/test_ft_testing.py`.

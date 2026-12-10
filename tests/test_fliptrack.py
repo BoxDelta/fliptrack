@@ -52,7 +52,7 @@ def main():
 
     # menu map: every page lands in one section; eBay/admin/account tabs follow their flags
     m = menu("/inventory/42/edit", admin=True, ebay=False, account=True)
-    assert [s["label"] for s in m["sections"]] == ["Dashboard", "Inventory", "Sales", "Settings"], m["sections"]
+    assert [s["label"] for s in m["sections"]] == ["Dashboard", "Inventory", "Testing", "Sales", "Settings"], m["sections"]
     assert m["current"]["label"] == "Inventory" and [t["label"] for t in m["current"]["tabs"] if t["on"]] == ["Items"]
     assert [t["label"] for t in menu("/inventory/reconcile", True, False, True)["current"]["tabs"] if t["on"]] == ["Shelf count"]
     assert menu("/L/A1", True, False, True)["current"]["label"] == "Inventory"

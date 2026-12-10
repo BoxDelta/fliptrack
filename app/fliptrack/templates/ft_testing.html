@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Testing{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Testing</h1><div class="sub">Stock with a test checklist (GPU, RAM, storage, CPU, PSU, whole PCs). Passed items are ready to list; failed ones go to repair or parts.</div></div>
+  {% if admin %}<div class="row"><a class="btn" href="/settings/fliptrack/bench">Bench setup</a></div>{% endif %}</div>
+
+<div class="tabs">
+  <a href="/testing" class="{{ 'on' if not stage }}">All</a>
+  <a href="?stage=untested" class="{{ 'on' if stage == 'untested' }}">Untested <span class="muted">{{ counts.untested }}</span></a>
+  {% for k, l in stages.items() %}<a href="?stage={{ k }}" class="{{ 'on' if stage == k }}">{{ l }} <span class="muted">{{ counts[k] }}</span></a>{% endfor %}
+</div>
+
+<div class="card" style="padding:0">
+{% if rows %}
+<table class="ft-testq">
+  <thead><tr><th>Item</th><th class="ft-wide">Category</th><th>Stage</th><th class="ft-last">Last test</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td><a href="/inventory/{{ r.item.id }}" class="trunc ft-title">{{ r.item.title }}</a> <span class="muted small">#{{ r.item.id }}</span></td>
+      <td class="ft-wide">{{ r.item.category or '—' }}</td>
+      <td>{% if r.stage %}<span class="ft-stage {{ r.stage }}">{{ stages.get(r.stage, 'Untested') }}</span>{% endif %}</td>
+      <td class="small ft-last">{% if r.last %}<span class="{{ 'pos' if r.last.passed else 'neg' }}">{{ '✓' if r.last.passed else '✗' }}</span> {{ summary(r.last) }}{% if r.last.source == 'bench' %} <span class="muted">· bench</span>{% endif %}{% else %}<span class="muted">not tested</span>{% endif %}</td>
+      <td class="r"><a class="btn sm {{ 'primary' if not r.last }}" href="/testing/{{ r.item.id }}">{{ 'Test' if not r.last else 'Open' }}</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="empty">{% if stage %}Nothing here.{% else %}No items to test. Items show up here when their category is a part with a checklist (GPU, RAM, Storage, CPU, PSU, Whole PC, Laptop).{% endif %}</div>
+{% endif %}
+</div>
+{% endblock %}

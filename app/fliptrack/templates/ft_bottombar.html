@@ -5,5 +5,5 @@
   <a href="/inventory" class="{{ 'on' if cur == 'stock' and not path.startswith('/scan') }}"><span class="i">▦</span>Stock</a>
   <a href="/scan" class="{{ 'on' if path.startswith('/scan') }}"><span class="i">⌗</span>Scan</a>
   <a href="/sales" class="{{ 'on' if cur == 'sales' }}"><span class="i">$</span>Sales</a>
-  <button type="button" data-nav-toggle class="{{ 'on' if cur in ('dash', 'list', 'settings') }}"><span class="i">≡</span>More{% if unread %} <span class="badge">{{ unread }}</span>{% endif %}</button>
+  <button type="button" data-nav-toggle class="{{ 'on' if cur in ('dash', 'test', 'list', 'settings') }}"><span class="i">≡</span>More{% if unread %} <span class="badge">{{ unread }}</span>{% endif %}</button>
 </nav>

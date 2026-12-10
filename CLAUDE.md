@@ -8,7 +8,7 @@ Fork of flipdesk (MIT) — FastAPI, SQLAlchemy 2, Jinja2, SQLite, Docker. Read `
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest ruff pypdf   # once
 DATA_DIR=.dev/data CONFIG_DIR=.dev/config AUTH_MODE=none .venv/bin/uvicorn app.main:app --reload --port 8091   # dev server (:8080 is often taken by a running flipdesk container)
 for t in tests/test_{app,auth,adfees,linking,locations,recon}.py; do FLIPTRACK_HIDE_EBAY=false .venv/bin/python "$t" >/dev/null && echo "PASS $t" || echo "FAIL $t"; done  # upstream tests (they exercise eBay pages)
-.venv/bin/python tests/test_fliptrack.py && .venv/bin/python tests/test_ft_local.py   # FlipTrack tests
+.venv/bin/python tests/test_fliptrack.py && .venv/bin/python tests/test_ft_local.py && .venv/bin/python tests/test_ft_testing.py   # FlipTrack tests
 .venv/bin/ruff check --isolated --select E,F --ignore E501,E701,E702 app/fliptrack tests   # lint new code (must be clean)
 docker compose up --build    # container on :8080, data in ./data and ./config
 ```
@@ -30,10 +30,10 @@ docker compose up --build    # container on :8080, data in ./data and ./config
 
 ## Hook points (the only flipdesk edits allowed; keep this list current)
 
-Most wiring happens in `app/fliptrack/hooks.py` `install(app)` (template loader, `ft` Jinja global, app name and PWA icons, `/ft-static` mount, eBay-path guard middleware, FlipTrack routers), so `web.py` and `config.py` are untouched.
+Most wiring happens in `app/fliptrack/hooks.py` `install(app)` (template loader, `ft` Jinja global, app name and PWA icons, `/ft-static` mount, eBay-path guard middleware, FlipTrack routers, and extending `web.PUBLIC_PATHS` at runtime with `/ft-static/`, `/fliptest.py` and `/api/items/` — only the bench results route lives there and it checks the bench token itself), so `web.py` and `config.py` are untouched.
 
 - `app/main.py` — import and call `install(app)` just before the flipdesk router loop (FlipTrack's manifest/favicon routes must win).
-- `app/settings.py` `REGISTRY` — `FLIPTRACK_THEME`, `FLIPTRACK_SIMPLE_NAV`, `FLIPTRACK_HIDE_EBAY` (group `fliptrack`, edited at `/settings/fliptrack`).
+- `app/settings.py` `REGISTRY` — `FLIPTRACK_THEME`, `FLIPTRACK_SIMPLE_NAV`, `FLIPTRACK_CATEGORIES`, `FLIPTRACK_SALE_PRESETS`, `FLIPTRACK_BENCH_TOKEN` (secret), `FLIPTRACK_HIDE_EBAY` (group `fliptrack`, edited at `/settings/fliptrack`; the bench token is made at `/settings/fliptrack/bench`).
 - `app/templates/base.html` — icon links point at `/ft-static`; `fliptrack.css` always and `terminal.css` + `terminal.js` (green profit in charts) when `ft.theme == 'terminal'`; `{% if not ft.hide_ebay %}` around the eBay listings, automations and eBay connection nav links and the eBay footer line; FlipTrack settings nav link; `{% if ft.simple_nav %}` swaps the sidebar for `ft_sidebar.html` (flipdesk's links in the `{% else %}`), and includes `ft_tabs.html` at the top of `<main>` and `ft_bottombar.html` after it.
 - `app/templates/dashboard.html` — `and not ft.hide_ebay` on the "eBay isn't connected" note.
 - `{% if not ft.hide_ebay %}` around eBay-only text and controls in `inventory.html` (eBay # column, Link eBay, empty-state text), `item_detail.html` (eBay listings card), `item_form.html`, `quick_edit.html`, `sales.html`, `sale_form.html`, `ledger.html` (subtitle sentences).

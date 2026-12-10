@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_input with context %}
+{% block title %}Bench setup{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Bench setup</h1><div class="sub">Run tests on a test PC and send the results straight to the item.</div></div>
+  <div class="row"><a class="btn" href="/testing">← Testing</a></div></div>
+
+<div class="card">
+  <h2>1. Bench token</h2>
+  {% if token %}
+  <p>The script sends this with every result. Keep it private: anyone with it can add test results.</p>
+  <p><input type="text" readonly value="{{ token }}" class="mono" style="width:100%" onclick="this.select()"></p>
+  {% else %}<p>No token yet. Make one to let the bench script send results.</p>{% endif %}
+  <form method="post" action="/settings/fliptrack/bench/token" onsubmit="return {{ 'confirm(\'Make a new token? The old one stops working.\')' if token else 'true' }}">{{ csrf_input() }}
+    <button class="btn {{ '' if token else 'primary' }}">{{ 'Make a new token' if token else 'Make a token' }}</button></form>
+</div>
+
+<div class="card">
+  <h2>2. On the test PC (Linux)</h2>
+  <p class="small">Get the script and save the server and token (one time):</p>
+<pre class="ft-pre">curl -o fliptest.py {{ base }}/fliptest.py
+python3 fliptest.py setup --server {{ base }} --token {{ token or 'YOUR-TOKEN' }}</pre>
+  <p class="small">Then, for each item (the number is on its label or page):</p>
+<pre class="ft-pre">python3 fliptest.py gpu --item 1042          # 20-min stress, temps, driver, VRAM size
+python3 fliptest.py cpu --item 1043          # stress-ng, all cores, temps
+python3 fliptest.py ram --item 1044          # memtester (run with sudo to lock memory)
+sudo python3 fliptest.py storage --item 1045 --device /dev/sdb   # SMART + read speed
+python3 fliptest.py gpu --item 1042 --simulate   # try it without stressing anything</pre>
+  <p class="muted small">Tools it uses if installed (Arch: <code>sudo pacman -S stress-ng lm_sensors smartmontools memtester glmark2</code>; gpu-burn from the AUR). It asks about things it can't see (artifacts, fan noise); add <code>--yes</code> to skip those. Failed parts go to Repair, or to Parts only with <code>--on-fail parts</code>.</p>
+  <p class="muted small">The server address must be reachable from the test PC (use this PC's LAN address, not localhost, if the test PC is a different machine).</p>
+</div>
+
+<div class="card">
+  <h2>Results API</h2>
+  <p class="small"><code class="mono">POST /api/items/&lt;id&gt;/tests</code> with <code class="mono">Authorization: Bearer &lt;token&gt;</code> and JSON:</p>
+<pre class="ft-pre">{"kind": "gpu", "passed": true, "max_temp_c": 71,
+ "checks": {"driver": true, "stress": true}, "readings": {"vram_gb": 12},
+ "fail_reasons": [], "serial": "…", "log": "…", "on_fail": "repair"}</pre>
+  <p class="muted small">kind is one of: {{ kinds|join(', ') }}. Returns 201 with the new stage.</p>
+</div>
+{% endblock %}
