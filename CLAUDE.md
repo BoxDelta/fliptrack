@@ -6,8 +6,9 @@ Fork of flipdesk (MIT) — FastAPI, SQLAlchemy 2, Jinja2, SQLite, Docker. Read `
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest ruff pypdf   # once
-DATA_DIR=.dev/data CONFIG_DIR=.dev/config .venv/bin/uvicorn app.main:app --reload --port 8080   # dev server
-for t in tests/test_{app,auth,adfees,linking,locations,recon}.py; do .venv/bin/python "$t" >/dev/null && echo "PASS $t" || echo "FAIL $t"; done  # tests
+DATA_DIR=.dev/data CONFIG_DIR=.dev/config AUTH_MODE=none .venv/bin/uvicorn app.main:app --reload --port 8091   # dev server (:8080 is often taken by a running flipdesk container)
+for t in tests/test_{app,auth,adfees,linking,locations,recon}.py; do FLIPTRACK_HIDE_EBAY=false .venv/bin/python "$t" >/dev/null && echo "PASS $t" || echo "FAIL $t"; done  # upstream tests (they exercise eBay pages)
+.venv/bin/python tests/test_fliptrack.py   # FlipTrack tests
 .venv/bin/ruff check --isolated --select E,F --ignore E501,E701,E702 app/fliptrack tests   # lint new code (must be clean)
 docker compose up --build    # container on :8080, data in ./data and ./config
 ```
@@ -29,11 +30,13 @@ docker compose up --build    # container on :8080, data in ./data and ./config
 
 ## Hook points (the only flipdesk edits allowed; keep this list current)
 
-- `app/db.py` `init_db()` — import `app.fliptrack.models` so new tables are created.
-- `app/main.py` — include FlipTrack routers; mount `/ft-static` for `app/fliptrack/static`.
-- `app/web.py` — add `app/fliptrack/templates` to the Jinja loader search path.
-- `app/settings.py` `REGISTRY` — add `FLIPTRACK_*` settings (theme, hide eBay).
-- `app/templates/base.html` — Terminal stylesheet `<link>`, FlipTrack nav links, `{% if not hide_ebay %}` around eBay nav.
-- `app/services/scheduler.py` — skip eBay jobs when `FLIPTRACK_HIDE_EBAY` is on.
+Most wiring happens in `app/fliptrack/hooks.py` `install(app)` (template loader, `ft` Jinja global, app name and PWA icons, `/ft-static` mount, eBay-path guard middleware, FlipTrack routers), so `web.py` and `config.py` are untouched.
 
-(None of these are made yet — first session was documentation only.)
+- `app/main.py` — import and call `install(app)` just before the flipdesk router loop (FlipTrack's manifest/favicon routes must win).
+- `app/settings.py` `REGISTRY` — `FLIPTRACK_THEME`, `FLIPTRACK_HIDE_EBAY` (group `fliptrack`, edited at `/settings/fliptrack`).
+- `app/templates/base.html` — icon links point at `/ft-static`; `fliptrack.css` always and `terminal.css` when `ft.theme == 'terminal'`; `{% if not ft.hide_ebay %}` around the eBay listings, automations and eBay connection nav links and the eBay footer line; FlipTrack settings nav link.
+- `app/templates/dashboard.html` — `and not ft.hide_ebay` on the "eBay isn't connected" note.
+- `app/services/scheduler.py` `reschedule()` — skip sync and relist/promote jobs when `FLIPTRACK_HIDE_EBAY` is on.
+- `app/db.py` `init_db()` — not yet: import `app.fliptrack.models` when the first FlipTrack table is added.
+
+Hidden eBay paths are listed in `hooks.EBAY_PATHS` (404 while hidden). Templates use `ft.hide_ebay` / `ft.theme`.

@@ -90,6 +90,9 @@ REGISTRY: dict[str, tuple] = {
     "BACKUP_ENABLED": ("true", "bool", False, "system", "Nightly database backup", "SQLite: copies the DB to /data/backups. External DB: writes a JSON export to /data/backups."),
     "BACKUP_KEEP": ("14", "int", False, "system", "Backups to keep", ""),
     "BACKUP_HOUR": ("3", "int", False, "system", "Backup hour (0–23, container TZ)", ""),
+    # ---- FlipTrack (edited at /settings/fliptrack)
+    "FLIPTRACK_THEME": ("terminal", "choice:terminal,classic", False, "fliptrack", "Theme", "Terminal: black, monospace, amber accent. Classic: the original flipdesk look."),
+    "FLIPTRACK_HIDE_EBAY": ("true", "bool", False, "fliptrack", "Hide eBay features", "Hides eBay menu links and pages and stops scheduled eBay sync, relist and promote jobs. Nothing is deleted."),
 }
 
 _cache: dict[str, str | None] = {}

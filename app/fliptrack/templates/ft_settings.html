@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_input, setting_field with context %}
+{% block title %}FlipTrack settings{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>FlipTrack</h1><div class="sub">Theme and which flipdesk features are shown.</div></div></div>
+<form method="post" action="/settings/fliptrack/save" class="card">{{ csrf_input() }}
+  {% for f in fields %}{{ setting_field(f) }}{% endfor %}
+  <button class="btn primary">Save</button>
+</form>
+<p class="muted small">Hiding eBay removes its menu links and pages and stops the scheduled eBay sync, relist and promote jobs. Nothing is deleted; turn it off to get them back.</p>
+{% endblock %}

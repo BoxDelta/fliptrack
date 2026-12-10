@@ -124,6 +124,9 @@ def health():
 
 from .routers import account, auth, linking, locations, pwa, recon, data, ebay_setup, inventory, ledger, reports, sales, system  # noqa: E402
 
+from .fliptrack.hooks import install as _fliptrack_install  # noqa: E402  FlipTrack hook
+_fliptrack_install(app)  # before flipdesk routers, so FlipTrack's manifest/icons win
+
 for r in (pwa.router, auth.router, account.router, locations.router, recon.router, linking.router, inventory.router, sales.router, ledger.router, reports.router, ebay_setup.router,
           system.router, data.router):
     app.include_router(r)

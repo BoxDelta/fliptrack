@@ -6,7 +6,7 @@
   <div><h1>Dashboard</h1><div class="sub">{{ label }}{% if acct %} · eBay: {{ acct.username or 'connected' }}{% if acct.orders_synced_at %} · synced {{ acct.orders_synced_at|dt('%b %d %H:%M') }} UTC{% endif %}{% endif %}</div></div>
   {{ period_picker('/', period, p) }}
 </div>
-{% if not acct %}<div class="note warn">eBay isn't connected yet. <a href="/settings/ebay">Connect your eBay account</a> to sync listings, sales, fees and labels automatically — or start by adding inventory and recording sales manually.</div>{% endif %}
+{% if not acct and not ft.hide_ebay %}<div class="note warn">eBay isn't connected yet. <a href="/settings/ebay">Connect your eBay account</a> to sync listings, sales, fees and labels automatically — or start by adding inventory and recording sales manually.</div>{% endif %}
 {% for c in checks %}<div class="note warn">⚠️ {{ c.label }} this year: {{ c.count }} — <a href="{{ c.link }}">fix now</a>. {{ c.help }}</div>{% endfor %}
 
 <div class="grid g4">

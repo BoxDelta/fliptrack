@@ -112,15 +112,17 @@ def reschedule() -> None:
     if _sched is None:
         return
     _sched.remove_all_jobs()
-    if settings.get("SYNC_ENABLED"):
+    ebay_on = not settings.get("FLIPTRACK_HIDE_EBAY")  # FlipTrack hook
+    if settings.get("SYNC_ENABLED") and ebay_on:
         _sched.add_job(run_job, "interval", args=["sync_orders"], id="sync_orders",
                        minutes=max(int(settings.get("SYNC_ORDERS_MINUTES") or 15), 5))
         _sched.add_job(run_job, "interval", args=["sync_listings"], id="sync_listings",
                        minutes=max(int(settings.get("SYNC_LISTINGS_MINUTES") or 30), 10))
         _sched.add_job(run_job, "interval", args=["sync_finances"], id="sync_finances",
                        minutes=max(int(settings.get("SYNC_FINANCES_MINUTES") or 60), 15))
-    _sched.add_job(run_job, "interval", args=["relist"], id="relist", minutes=20)
-    _sched.add_job(run_job, "interval", args=["promote"], id="promote", hours=6)
+    if ebay_on:
+        _sched.add_job(run_job, "interval", args=["relist"], id="relist", minutes=20)
+        _sched.add_job(run_job, "interval", args=["promote"], id="promote", hours=6)
     if settings.get("BACKUP_ENABLED"):
         _sched.add_job(run_job, "cron", args=["backup"], id="backup",
                        hour=int(settings.get("BACKUP_HOUR")) % 24, minute=17)

@@ -84,6 +84,11 @@ Example: `ledger.html` form → `POST /ledger/save` (`routers/ledger.py`) → `w
 - `app/templates/base.html` — layout + sidebar `nav()` macro; every page extends it.
 - `app/static/app.css`, `app/static/app.js` — single stylesheet and script; `chart.umd.min.js`, `jsQR.js` vendored.
 
-## FlipTrack additions (planned home)
+## FlipTrack additions (`app/fliptrack/`)
 
-- `app/fliptrack/` — all new routers, models, services, templates, static (incl. Terminal theme CSS). See CLAUDE.md for hook points.
+- `hooks.py` — `install(app)`: everything that wires FlipTrack in (see CLAUDE.md hook points); `EBAY_PATHS`, `hide_ebay()`.
+- `routers/ft_settings.py` — `/settings/fliptrack` (theme, hide eBay); saving reschedules jobs.
+- `routers/branding.py` — FlipTrack manifest, favicon and apple-touch-icon (override flipdesk's pwa routes).
+- `templates/ft_settings.html`.
+- `static/` (served at `/ft-static`) — `fliptrack.css` (logo mark), `terminal.css` (Terminal theme), `logo.svg`, `icons/*.png`, `fonts/` JetBrains Mono woff2 (OFL, `fonts/OFL.txt`).
+- Tests: `tests/test_fliptrack.py`.
