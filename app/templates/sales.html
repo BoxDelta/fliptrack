@@ -3,7 +3,7 @@
 {% block content %}
 {% set s = summary %}
 <div class="topbar">
-  <div><h1>Sales</h1><div class="sub">{{ label if not p.get('q') else 'Search: ' ~ p.get('q') }} · eBay sales sync automatically; record Amazon, Poshmark, Mercari, Etsy or in-person sales here too.</div></div>
+  <div><h1>Sales</h1><div class="sub">{{ label if not p.get('q') else 'Search: ' ~ p.get('q') }} · {% if not ft.hide_ebay %}eBay sales sync automatically; record{% else %}Record{% endif %} Amazon, Poshmark, Mercari, Etsy or in-person sales here too.</div></div>
   <div class="row">{{ period_picker('/sales', period, p, {'marketplace': p.get('marketplace',''), 'status': p.get('status','')}) }}<a class="btn primary" href="/sales/new">+ Record sale</a></div>
 </div>
 <div class="grid g4">

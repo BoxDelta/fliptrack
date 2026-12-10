@@ -25,7 +25,7 @@
 </form>
 <div class="tbl">
 <table>
-  <tr><th></th><th>Item</th><th>Status</th><th>Location</th><th>Source</th><th>Bought</th><th class="r">Qty</th><th class="r">Cost</th><th class="r">Price</th><th>eBay #</th></tr>
+  <tr><th></th><th>Item</th><th>Status</th><th>Location</th><th>Source</th><th>Bought</th><th class="r">Qty</th><th class="r">Cost</th><th class="r">Price</th>{% if not ft.hide_ebay %}<th>eBay #</th>{% endif %}</tr>
   {% for it in items %}
   {% set act = it.listings|selectattr('status','equalto','active')|list %}
   <tr>
@@ -38,14 +38,14 @@
     <td class="r">{{ it.quantity - it.quantity_sold if it.status != 'sold' else it.quantity }}</td>
     <td class="r">{% if it.cost is none %}<a class="pill unlisted" href="/inventory/{{ it.id }}/edit">add</a>{% else %}{{ it.cost|money }}{% endif %}</td>
     <td class="r">{{ (act[0].price if act else None)|money }}</td>
-    <td class="mono small ta-cell">{% if it.current_ebay_item_id %}<a href="https://www.ebay.com/itm/{{ it.current_ebay_item_id }}" target="_blank" rel="noopener">{{ it.current_ebay_item_id }}</a>
+    {% if not ft.hide_ebay %}<td class="mono small ta-cell">{% if it.current_ebay_item_id %}<a href="https://www.ebay.com/itm/{{ it.current_ebay_item_id }}" target="_blank" rel="noopener">{{ it.current_ebay_item_id }}</a>
       {% elif it.status in ('unlisted', 'listed') %}<details class="ta-pop"><summary>🔗 Link eBay</summary><div class="ta-panel">
         {{ typeahead('/api/search/listings?item=' ~ it.id, 'ebay_item_id', '/inventory/' ~ it.id ~ '/link',
                      placeholder='Search eBay listings for “' ~ it.title[:40] ~ '”', next=request.url.path ~ ('?' ~ request.url.query if request.url.query else '')) }}
         <div class="help">Suggestions are listings with similar titles that aren't linked to your inventory yet.</div></div></details>
-      {% else %}—{% endif %}</td>
+      {% else %}—{% endif %}</td>{% endif %}
   </tr>
-  {% else %}<tr><td colspan="10" class="empty">Nothing here yet. Add an item, import a CSV, or connect eBay to pull in your listings.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="10" class="empty">Nothing here yet. Add an item{% if not ft.hide_ebay %}, import a CSV, or connect eBay to pull in your listings{% else %} or import a CSV{% endif %}.</td></tr>{% endfor %}
 </table></div>
 {{ pager(page, pages, p) }}
 {% endblock %}

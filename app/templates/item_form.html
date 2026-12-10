@@ -2,7 +2,7 @@
 {% block title %}{{ 'Add item' if new else 'Edit item' }}{% endblock %}
 {% block content %}
 <div class="topbar"><div><h1>{{ 'Add item' if new else 'Edit item' }}</h1>
-<div class="sub">{% if new %}Log items the moment you buy them — connect them to an eBay listing later (or set the same SKU on eBay and they link automatically).{% else %}#{{ it.id }}{% endif %}</div></div>
+<div class="sub">{% if new %}Log items the moment you buy them{% if not ft.hide_ebay %} — connect them to an eBay listing later (or set the same SKU on eBay and they link automatically){% endif %}.{% else %}#{{ it.id }}{% endif %}</div></div>
 {% if not new %}<a class="btn" href="/inventory/{{ it.id }}">← Back</a>{% endif %}</div>
 <datalist id="sources">{% for s in sources %}<option value="{{ s }}">{% endfor %}</datalist>
 <datalist id="locations">{% for s in locations %}<option value="{{ s }}">{% endfor %}</datalist>

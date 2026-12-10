@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% from "_m.html" import csrf_input with context %}
 {% block title %}Record sale{% endblock %}
 {% block content %}
-<div class="topbar"><div><h1>Record a sale</h1><div class="sub">For any marketplace — Amazon, Poshmark, Mercari, Etsy, Facebook, in person… eBay sales come in automatically.</div></div></div>
+<div class="topbar"><div><h1>Record a sale</h1><div class="sub">For any marketplace — Amazon, Poshmark, Mercari, Etsy, Facebook, in person…{% if not ft.hide_ebay %} eBay sales come in automatically.{% endif %}</div></div></div>
 <form method="post" action="/sales/new">{{ csrf_input() }}
 {% include "_sale_fields.html" %}
 <div class="card" id="newitem">

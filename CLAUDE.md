@@ -34,8 +34,9 @@ Most wiring happens in `app/fliptrack/hooks.py` `install(app)` (template loader,
 
 - `app/main.py` — import and call `install(app)` just before the flipdesk router loop (FlipTrack's manifest/favicon routes must win).
 - `app/settings.py` `REGISTRY` — `FLIPTRACK_THEME`, `FLIPTRACK_SIMPLE_NAV`, `FLIPTRACK_HIDE_EBAY` (group `fliptrack`, edited at `/settings/fliptrack`).
-- `app/templates/base.html` — icon links point at `/ft-static`; `fliptrack.css` always and `terminal.css` when `ft.theme == 'terminal'`; `{% if not ft.hide_ebay %}` around the eBay listings, automations and eBay connection nav links and the eBay footer line; FlipTrack settings nav link; `{% if ft.simple_nav %}` swaps the sidebar for `ft_sidebar.html` (flipdesk's links in the `{% else %}`), and includes `ft_tabs.html` at the top of `<main>` and `ft_bottombar.html` after it.
+- `app/templates/base.html` — icon links point at `/ft-static`; `fliptrack.css` always and `terminal.css` + `terminal.js` (green profit in charts) when `ft.theme == 'terminal'`; `{% if not ft.hide_ebay %}` around the eBay listings, automations and eBay connection nav links and the eBay footer line; FlipTrack settings nav link; `{% if ft.simple_nav %}` swaps the sidebar for `ft_sidebar.html` (flipdesk's links in the `{% else %}`), and includes `ft_tabs.html` at the top of `<main>` and `ft_bottombar.html` after it.
 - `app/templates/dashboard.html` — `and not ft.hide_ebay` on the "eBay isn't connected" note.
+- `{% if not ft.hide_ebay %}` around eBay-only text and controls in `inventory.html` (eBay # column, Link eBay, empty-state text), `item_detail.html` (eBay listings card), `item_form.html`, `quick_edit.html`, `sales.html`, `sale_form.html`, `ledger.html` (subtitle sentences).
 - `app/services/scheduler.py` `reschedule()` — skip sync and relist/promote jobs when `FLIPTRACK_HIDE_EBAY` is on.
 - `app/db.py` `init_db()` — not yet: import `app.fliptrack.models` when the first FlipTrack table is added.
 

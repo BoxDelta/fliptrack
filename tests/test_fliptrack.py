@@ -5,6 +5,7 @@ Run:  python tests/test_fliptrack.py
 from __future__ import annotations
 
 import os
+import re
 import sys
 import tempfile
 
@@ -74,6 +75,9 @@ def main():
         assert "eBay listings" not in html and "Relist · reprice · promote" not in html
         assert "eBay isn't connected" not in html and "uses the eBay API" not in html
         assert c.get("/ft-static/terminal.css").status_code == 200
+        assert "/ft-static/terminal.js" in html and c.get("/ft-static/terminal.js").status_code == 200
+        for p in ("/inventory", "/inventory/new", "/sales", "/sales/new", "/ledger", "/inventory/quick-edit"):
+            assert "eBay" not in re.sub(r"<option[^>]*>[^<]*</option>", "", c.get(p).text.split("<main", 1)[1]), p
         assert c.get("/ft-static/fonts/JetBrainsMono-Regular.woff2").status_code == 200
         for p in ("/listings", "/automations", "/settings/ebay"):
             assert c.get(p).status_code == 404, p

@@ -2,7 +2,7 @@
 {% block title %}Quick edit{% endblock %}
 {% block content %}
 <div class="topbar">
-  <div><h1>Quick edit</h1><div class="sub">Fill in what eBay can't see: cost, source, purchase date and storage location. Blank fields are left unchanged. Up to 100 items per page.</div></div>
+  <div><h1>Quick edit</h1><div class="sub">Fill in {% if not ft.hide_ebay %}what eBay can't see{% else %}the details{% endif %}: cost, source, purchase date and storage location. Blank fields are left unchanged. Up to 100 items per page.</div></div>
   <form class="row" method="get">
     <select name="status">{% for k,l in [('active','In stock'),('sold','Sold'),('all','All')] %}<option value="{{ k }}" {{ 'selected' if status == k }}>{{ l }}</option>{% endfor %}</select>
     <select name="missing">{% for k,l in [('cost','Missing cost'),('date','Missing date'),('source','Missing source'),('location','Missing location'),('','Show everything')] %}<option value="{{ k }}" {{ 'selected' if p.get('missing','') == k }}>{{ l }}</option>{% endfor %}</select>

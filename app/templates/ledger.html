@@ -2,7 +2,7 @@
 {% block title %}Expense ledger{% endblock %}
 {% block content %}
 <div class="topbar">
-  <div><h1>Expense ledger</h1><div class="sub">{{ label }} · Business costs by Schedule C category. eBay store subscriptions and fees not tied to an order are added automatically.</div></div>
+  <div><h1>Expense ledger</h1><div class="sub">{{ label }} · Business costs by Schedule C category.{% if not ft.hide_ebay %} eBay store subscriptions and fees not tied to an order are added automatically.{% endif %}</div></div>
   {{ period_picker('/ledger', period, p) }}
 </div>
 <div class="grid g2" style="grid-template-columns:2fr 1fr">

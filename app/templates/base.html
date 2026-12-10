@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="/ft-static/terminal.css?v={{ V }}">{% endif %}
 <script src="/static/chart.umd.min.js?v={{ V }}" defer></script>
 <script src="/static/app.js?v={{ V }}" defer></script>
+{% if ft.theme == 'terminal' %}<script src="/ft-static/terminal.js?v={{ V }}" defer></script>{% endif %}
 </head>
 <body>
 {% macro nav(href, label, match=None, badge=None, exact=False, exclude=None) -%}
