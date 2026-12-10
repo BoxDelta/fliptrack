@@ -1,0 +1,7 @@
+{#- Simple menu sidebar (included from base.html when ft.simple_nav). -#}
+{%- set m = ft.menu(path, admin, auth_mode) -%}
+{%- for s in m.sections %}
+      <a href="{{ s.href }}" class="{{ 'on' if s.on }}"><span>{{ s.label }}</span>{% if s.key == 'settings' and unread %}<span class="badge">{{ unread }}</span>{% endif %}</a>
+{%- endfor %}
+      <a href="#" class="js-install" hidden><span>📲 Install app</span></a>
+      {% if auth_mode != 'none' %}<a href="/logout"><span>Sign out ({{ user }})</span></a>{% endif %}

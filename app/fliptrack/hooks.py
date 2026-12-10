@@ -46,6 +46,14 @@ class _Ft:
     def hide_ebay(self) -> bool:
         return hide_ebay()
 
+    @property
+    def simple_nav(self) -> bool:
+        return settings.get("FLIPTRACK_SIMPLE_NAV") is True
+
+    def menu(self, path: str, admin: bool, auth_mode: str) -> dict:
+        from .nav import menu
+        return menu(path, admin=admin, ebay=not hide_ebay(), account=auth_mode != "none")
+
 
 async def _ebay_guard(request: Request, call_next):
     if hide_ebay() and is_ebay_path(request.url.path):
@@ -82,8 +90,8 @@ def install(app: FastAPI) -> None:
     app.user_middleware.append(Middleware(BaseHTTPMiddleware, dispatch=_ebay_guard))
     if "/ft-static/" not in web.PUBLIC_PATHS:
         web.PUBLIC_PATHS = web.PUBLIC_PATHS + ("/ft-static/",)
-    from .routers import branding, ft_settings
-    for r in (branding.router, ft_settings.router):
+    from .routers import branding, dashboard, ft_settings
+    for r in (branding.router, dashboard.router, ft_settings.router):
         app.include_router(r)
 
 

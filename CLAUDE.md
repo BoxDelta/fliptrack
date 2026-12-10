@@ -33,10 +33,10 @@ docker compose up --build    # container on :8080, data in ./data and ./config
 Most wiring happens in `app/fliptrack/hooks.py` `install(app)` (template loader, `ft` Jinja global, app name and PWA icons, `/ft-static` mount, eBay-path guard middleware, FlipTrack routers), so `web.py` and `config.py` are untouched.
 
 - `app/main.py` — import and call `install(app)` just before the flipdesk router loop (FlipTrack's manifest/favicon routes must win).
-- `app/settings.py` `REGISTRY` — `FLIPTRACK_THEME`, `FLIPTRACK_HIDE_EBAY` (group `fliptrack`, edited at `/settings/fliptrack`).
-- `app/templates/base.html` — icon links point at `/ft-static`; `fliptrack.css` always and `terminal.css` when `ft.theme == 'terminal'`; `{% if not ft.hide_ebay %}` around the eBay listings, automations and eBay connection nav links and the eBay footer line; FlipTrack settings nav link.
+- `app/settings.py` `REGISTRY` — `FLIPTRACK_THEME`, `FLIPTRACK_SIMPLE_NAV`, `FLIPTRACK_HIDE_EBAY` (group `fliptrack`, edited at `/settings/fliptrack`).
+- `app/templates/base.html` — icon links point at `/ft-static`; `fliptrack.css` always and `terminal.css` when `ft.theme == 'terminal'`; `{% if not ft.hide_ebay %}` around the eBay listings, automations and eBay connection nav links and the eBay footer line; FlipTrack settings nav link; `{% if ft.simple_nav %}` swaps the sidebar for `ft_sidebar.html` (flipdesk's links in the `{% else %}`), and includes `ft_tabs.html` at the top of `<main>` and `ft_bottombar.html` after it.
 - `app/templates/dashboard.html` — `and not ft.hide_ebay` on the "eBay isn't connected" note.
 - `app/services/scheduler.py` `reschedule()` — skip sync and relist/promote jobs when `FLIPTRACK_HIDE_EBAY` is on.
 - `app/db.py` `init_db()` — not yet: import `app.fliptrack.models` when the first FlipTrack table is added.
 
-Hidden eBay paths are listed in `hooks.EBAY_PATHS` (404 while hidden). Templates use `ft.hide_ebay` / `ft.theme`.
+Hidden eBay paths are listed in `hooks.EBAY_PATHS` (404 while hidden). Templates use `ft.hide_ebay` / `ft.theme` / `ft.simple_nav` / `ft.menu(path, admin, auth_mode)`. A new flipdesk page must be added to a section in `app/fliptrack/nav.py` `SECTIONS`, or it is only reachable by URL while the simple menu is on.

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Dashboard</h1><div class="sub">{{ month_label }} so far · charts and breakdowns are under Full report</div></div></div>
+
+<div class="grid g3">
+  <div class="card kpi"><div class="l">Profit this month</div>
+    <div class="v {{ 'pos' if month.net >= 0 else 'neg' }}">{{ month.net|money }}</div>
+    <div class="s">{{ month.units }} sold · {{ month.gross|money }} gross</div></div>
+  <div class="card kpi"><div class="l">Stock value</div>
+    <div class="v">{{ stock_value|money }}</div>
+    <div class="s">{{ stock_count }} item{{ '' if stock_count == 1 else 's' }} at cost{% if missing_cost %} · {{ missing_cost }} missing a cost{% endif %}</div></div>
+  <div class="card kpi"><div class="l">Avg days to sell</div>
+    <div class="v">{{ days_to_sell if days_to_sell is not none else '—' }}</div>
+    <div class="s">listed → sold, last 90 days</div></div>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <h3>Stock aging</h3>
+    <table class="ft-aging"><tbody>
+    {% for r in aging %}
+      <tr><td class="nowrap">{{ r.label }}</td>
+        <td style="width:55%"><div class="bar"><i class="{{ 'old' if r.lo > 60 }}" style="width:{{ r.pct }}%"></i></div></td>
+        <td class="r">{{ r.count }}</td><td class="r">{{ r.cost|money }}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    <p class="muted small">Unsold items by days since you bought them, with the cash tied up in each.</p>
+  </div>
+  <div class="card">
+    <h3>Recent sales</h3>
+    {% if recent %}
+    <table class="ft-recent"><thead><tr><th>Date</th><th>Item</th><th class="r ft-wide">Sale</th><th class="r">Net</th></tr></thead><tbody>
+    {% for s in recent %}
+      <tr><td class="nowrap">{{ s.sale_date|dt('%b %d') }}</td>
+        <td><a href="/sales/{{ s.id }}" class="trunc ft-title">{{ s.title or (s.item.title if s.item else 'Sale') }}</a></td>
+        <td class="r ft-wide">{{ s.gross|money }}</td>
+        <td class="r {{ 'pos' if s.net_profit >= 0 else 'neg' }}">{{ s.net_profit|money }}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% else %}<div class="empty">No sales yet. <a href="/sales/new">Record one</a>.</div>{% endif %}
+  </div>
+</div>
+{% endblock %}

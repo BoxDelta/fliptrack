@@ -92,6 +92,7 @@ REGISTRY: dict[str, tuple] = {
     "BACKUP_HOUR": ("3", "int", False, "system", "Backup hour (0–23, container TZ)", ""),
     # ---- FlipTrack (edited at /settings/fliptrack)
     "FLIPTRACK_THEME": ("terminal", "choice:terminal,classic", False, "fliptrack", "Theme", "Terminal: black, monospace, amber accent. Classic: the original flipdesk look."),
+    "FLIPTRACK_SIMPLE_NAV": ("true", "bool", False, "fliptrack", "Simple menu", "Sidebar shows only Dashboard, Inventory, Sales and Settings (plus Listings when eBay is shown), with the other pages as tabs inside them, and a bottom tab bar on phones. Off = the original flipdesk menu."),
     "FLIPTRACK_HIDE_EBAY": ("true", "bool", False, "fliptrack", "Hide eBay features", "Hides eBay menu links and pages and stops scheduled eBay sync, relist and promote jobs. Nothing is deleted."),
 }
 

@@ -41,6 +41,7 @@
   <aside class="side">
     <div class="brand"><span class="dot">⇄</span>{{ APP_NAME }}</div>
     <nav>
+      {% if ft.simple_nav %}{% include "ft_sidebar.html" %}{% else %}
       {{ nav('/', 'Dashboard') }}
       <div class="sec">Inventory</div>
       {{ nav('/inventory', 'Inventory', exclude='/inventory/reconcile') }}
@@ -70,13 +71,16 @@
       {% if auth_mode != 'none' %}
       {{ nav('/account', 'My account') }}
       <a href="/logout"><span>Sign out ({{ user }})</span></a>{% endif %}
+      {% endif %}
     </nav>
   </aside>
   <main class="main">
+    {% if ft.simple_nav %}{% include "ft_tabs.html" %}{% endif %}
     {% for kind, msg in flashes %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}
     {% block content %}{% endblock %}
     <p class="muted small" style="margin-top:40px">{{ APP_NAME }} v{{ APP_VERSION }} · self-hosted{% if not ft.hide_ebay %} · This application uses the eBay API but is not endorsed or certified by eBay, Inc.{% endif %}</p>
   </main>
+  {% if ft.simple_nav %}{% include "ft_bottombar.html" %}{% endif %}
 </div>
 {% else %}
 <main>{% for kind, msg in flashes %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}{% block bare %}{% endblock %}</main>
