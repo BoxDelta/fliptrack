@@ -8,10 +8,12 @@ Fork of flipdesk (MIT) — FastAPI, SQLAlchemy 2, Jinja2, SQLite, Docker. Read `
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest ruff pypdf   # once
 DATA_DIR=.dev/data CONFIG_DIR=.dev/config AUTH_MODE=none .venv/bin/uvicorn app.main:app --reload --port 8091   # dev server (:8080 is often taken by a running flipdesk container)
 for t in tests/test_{app,auth,adfees,linking,locations,recon}.py; do FLIPTRACK_HIDE_EBAY=false .venv/bin/python "$t" >/dev/null && echo "PASS $t" || echo "FAIL $t"; done  # upstream tests (they exercise eBay pages)
-.venv/bin/python tests/test_fliptrack.py && .venv/bin/python tests/test_ft_local.py && .venv/bin/python tests/test_ft_testing.py && .venv/bin/python tests/test_ft_deals.py   # FlipTrack tests
+.venv/bin/python tests/test_fliptrack.py && .venv/bin/python tests/test_ft_local.py && .venv/bin/python tests/test_ft_testing.py && .venv/bin/python tests/test_ft_deals.py && .venv/bin/python tests/test_ft_feeds.py   # FlipTrack tests (feeds: JS runs on node or in the n8n container)
 .venv/bin/ruff check --isolated --select E,F --ignore E501,E701,E702 app/fliptrack tests   # lint new code (must be clean)
 docker compose up --build    # container on :8080, data in ./data and ./config
 ```
+
+Lead feeds (n8n, `~/n8n` on box's laptop): parsing is `app/fliptrack/feeds/alerts.js`. After changing it, run `.venv/bin/python app/fliptrack/feeds/build_workflow.py`, then re-import: `docker cp app/fliptrack/feeds/n8n-lead-feeds.json n8n:/tmp/wf.json && docker exec n8n n8n import:workflow --input=/tmp/wf.json` (fixed id, so it replaces the old copy; re-pick its credentials in n8n). Never create n8n credentials or API keys yourself.
 
 - Tests are plain scripts (`if __name__ == "__main__"`), not pytest functions; each makes its own temp DATA_DIR. `tests/test_passkeys_browser.py` needs Playwright — skip it.
 - Upstream flipdesk code has ~19 pre-existing E/F lint hits; do not fix them (keeps upstream diffs small).

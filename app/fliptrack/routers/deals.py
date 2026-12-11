@@ -7,7 +7,7 @@ itself: `Authorization: Bearer <FLIPTRACK_LEADS_TOKEN>`.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.orm import Session
 
 from ...db import get_db
@@ -191,7 +191,15 @@ async def model_save(request: Request, mid: int, db: Session = Depends(get_db)):
 @router.get("/settings/fliptrack/leads")
 def leads_setup(request: Request):
     base = str(request.base_url).rstrip("/")
-    return render(request, "ft_deal_setup.html", {"token": D.leads_token(), "base": base})
+    from ..feeds.build_workflow import NAME
+    return render(request, "ft_deal_setup.html", {"token": D.leads_token(), "base": base, "workflow_name": NAME})
+
+
+@router.get("/settings/fliptrack/leads/n8n-workflow.json")
+def leads_workflow():
+    """The n8n workflow that feeds Kijiji / Craigslist alert emails in (no credentials in it)."""
+    from ..feeds.build_workflow import OUT
+    return FileResponse(OUT, media_type="application/json", filename="fliptrack-lead-feeds.json")
 
 
 @router.post("/settings/fliptrack/leads/token")

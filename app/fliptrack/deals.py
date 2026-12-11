@@ -182,6 +182,12 @@ def parse_city(text: str) -> str | None:
     return m.group(1).strip().rstrip(".").title() if m else None
 
 
+def place_key(city: str | None) -> str:
+    """'St. Catharines', 'Saint-Catharines' and 'st catharines' are the same place."""
+    words = re.findall(r"[a-z0-9]+", (city or "").lower())
+    return " ".join("st" if w == "saint" else w for w in words)
+
+
 def title_key(title: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", (title or "").lower()))[:500]
 
@@ -240,7 +246,7 @@ class Rules:
         return cls(floor=_num("FLIPTRACK_DEAL_FLOOR", 40), min_roi=_num("FLIPTRACK_DEAL_MIN_ROI", 30) / 100,
                    fee=_num("FLIPTRACK_DEAL_FEE_PCT", 0) / 100, cost_km=_num("FLIPTRACK_DEAL_COST_KM", 0.30),
                    hourly=_num("FLIPTRACK_DEAL_HOURLY", 20), hours_text=settings.get("FLIPTRACK_DEAL_HOURS") or "",
-                   risk_text=settings.get("FLIPTRACK_DEAL_RISK") or "", travel={k.lower(): v for k, v in travel_map().items()})
+                   risk_text=settings.get("FLIPTRACK_DEAL_RISK") or "", travel={place_key(k): v for k, v in travel_map().items()})
 
     def hours(self, category: str | None) -> float:
         return _for_category(self.hours_text, category, 1.0)
@@ -251,7 +257,7 @@ class Rules:
     def km_for(self, lead: Lead) -> float | None:
         if lead.km is not None:
             return lead.km
-        return self.travel.get((lead.city or "").strip().lower())
+        return self.travel.get(place_key(lead.city))
 
 
 # ---------- comps from your own sales

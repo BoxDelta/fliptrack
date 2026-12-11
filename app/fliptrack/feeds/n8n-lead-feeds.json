@@ -1,0 +1,110 @@
+{
+  "id": "ftLeadFeedKjCl01",
+  "name": "FlipTrack: Kijiji + Craigslist leads",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "b6f0c7a2-1f3e-4c8e-9a51-6d2c1e4f0a01",
+      "name": "Gmail: new alert emails",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "from:(kijiji.ca OR craigslist.org)"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b6f0c7a2-1f3e-4c8e-9a51-6d2c1e4f0a02",
+      "name": "Parse ads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// FlipTrack lead feeds: turn a Kijiji or Craigslist saved-search alert email into leads.\n//\n// parseAlert({ from, subject, html, text }) -> [{ title, price, city, url, source }]\n//\n// It doesn't depend on one exact email layout: it finds every link to an ad (unwrapping click-tracking\n// redirects), groups the links that point at the same ad, and reads the title, price and city from the\n// text between that ad's first link and the next ad. When an email layout changes, add the new email to\n// tests/feeds/fixtures/ and fix the rules here; tests/test_ft_feeds.py runs the tests.\n//\n// Plain JavaScript with no imports, so the n8n Code node can run this file as-is\n// (app/fliptrack/feeds/build_workflow.py pastes it into the workflow).\n'use strict';\n\nconst AD_URL = [\n  { source: 'Kijiji', re: /^https?:\\/\\/(?:www\\.)?kijiji\\.ca\\/v-[^?#]*?\\/\\d{6,}(?=[/?#]|$)/i },\n  { source: 'Kijiji', re: /^https?:\\/\\/(?:www\\.)?kijiji\\.ca\\/v-view-details\\.html\\?(?:[^#]*&)?adId=(\\d+)/i, id: true },\n  { source: 'Craigslist', re: /^https?:\\/\\/[a-z0-9-]+\\.craigslist\\.org\\/(?:[a-z0-9_-]+\\/)*\\d{6,}\\.html/i },\n];\nconst GENERIC = /^(?:view|view ad|see ad|view listing|see listing|open|details|more|more details|read more|image|photo|\\d+ photos?|new|featured|top ad)$/i;\nconst PRICE = /(?:\\$\\s*(\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.(\\d{2}))?|(\\d{1,3}(?:[ ,]\\d{3})+|\\d+)(?:[.,](\\d{2}))?\\s*\\$)/;\nconst FREE = /^(?:free|gratuit)$/i;\n\nfunction decodeEntities(s) {\n  return String(s || '')\n    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))\n    .replace(/&#(\\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))\n    .replace(/&nbsp;/g, ' ').replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\").replace(/&lt;/g, '<').replace(/&gt;/g, '>')\n    .replace(/&amp;/g, '&');\n}\n\nfunction htmlToLines(html) {\n  const s = String(html || '')\n    .replace(/<(head|style|script|title)\\b[\\s\\S]*?<\\/\\1>/gi, ' ')\n    .replace(/<br\\s*\\/?>/gi, '\\n')\n    .replace(/<\\/(?:p|div|td|th|tr|li|h[1-6]|table|section|span)>/gi, '\\n')\n    .replace(/<[^>]+>/g, ' ');\n  return decodeEntities(s).split('\\n').map((l) => l.replace(/[\\s​­]+/g, ' ').trim()).filter(Boolean);\n}\n\nfunction stripTags(html) {\n  return decodeEntities(String(html || '').replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' ').trim();\n}\n\n// The ad a link points at, as { url, source }, or null. Follows URL-encoded targets in tracking redirects.\nfunction adOf(href) {\n  let u = decodeEntities(String(href || '').trim());\n  for (let hop = 0; hop < 4 && u; hop++) {\n    for (const a of AD_URL) {\n      const m = u.match(a.re);\n      if (m) return { url: a.id ? `https://www.kijiji.ca/v-view-details.html?adId=${m[1]}` : m[0], source: a.source };\n    }\n    const inner = u.match(/[?&#=/](https?(?::|%3A)(?:\\/\\/|%2F%2F)[^&\\s\"']+)/i);\n    if (!inner) return null;\n    try { u = decodeURIComponent(inner[1]); } catch (e) { u = inner[1]; }\n  }\n  return null;\n}\n\nfunction priceIn(lines) {\n  for (const line of lines) {\n    if (FREE.test(line)) return 0;\n    const m = line.match(PRICE);\n    if (m) {\n      const whole = (m[1] || m[3]).replace(/[ ,]/g, '');\n      const cents = m[2] || m[4];\n      const v = Number(whole + (cents ? '.' + cents : ''));\n      if (v >= 0 && v <= 100000) return v;\n    }\n  }\n  return null;\n}\n\nfunction titleCase(s) {\n  return s.replace(/\\b([a-z])([a-z']*)/g, (_, a, b) => a.toUpperCase() + b);\n}\n\n// Kijiji's URL carries the area: /v-graphics-card/city-of-toronto/… -> \"Toronto\".\nfunction kijijiCity(url) {\n  const m = url.match(/kijiji\\.ca\\/v-[^/]+\\/([a-z0-9-]+)\\/[^/]+\\/\\d+/i);\n  if (!m) return null;\n  const slug = m[1].toLowerCase().replace(/^city-of-/, '').replace(/-(?:peel-|york-|halton-|durham-)?region$/, '').replace(/-area$/, '');\n  return titleCase(slug.replace(/-/g, ' ')) || null;\n}\n\nfunction craigslistCity(url, lines) {\n  for (const line of lines) {\n    const m = line.match(/\\(([^()$\\d][^()]{1,40})\\)\\s*$/) || line.match(/^\\(([^()$\\d][^()]{1,40})\\)/);\n    if (m) return titleCase(m[1].trim().toLowerCase());\n  }\n  const sub = url.match(/^https?:\\/\\/([a-z0-9-]+)\\.craigslist\\.org/i);\n  return sub ? titleCase(sub[1].toLowerCase()) : null;\n}\n\nfunction pickTitle(texts, lines) {\n  const ok = (t) => t && t.length >= 3 && !GENERIC.test(t) && !FREE.test(t) && !/^https?:/i.test(t)\n    && !/^[-\\u2013(]*\\s*\\$?\\s*[\\d,.]+\\s*\\$?\\s*\\)?\\s*(?:\\([^()]*\\))?$/.test(t);\n  const fromLinks = texts.filter(ok).sort((a, b) => b.length - a.length)[0];\n  return fromLinks || lines.find(ok) || '';\n}\n\n// \"Corsair 16GB DDR4 - $45 (Richmond)\" -> \"Corsair 16GB DDR4\" (price and place are read separately).\nfunction cleanTitle(t) {\n  return t.replace(/\\s*[-\\u2013\\u00b7|]?\\s*(?:\\$\\s*[\\d,]+(?:\\.\\d{2})?|[\\d,]+(?:\\.\\d{2})?\\s*\\$)\\s*(?:\\([^()]*\\))?\\s*$/, '').trim() || t;\n}\n\nfunction leadFrom(ad, texts, lines) {\n  const title = pickTitle(texts, lines).slice(0, 500);\n  if (!title) return null;\n  const after = lines.slice(0, 12);\n  const city = ad.source === 'Kijiji' ? kijijiCity(ad.url) : craigslistCity(ad.url, after);\n  return { title, price: priceIn(after.filter((l) => l !== title)), city, url: ad.url, source: ad.source };\n}\n\nfunction fromHtml(html) {\n  const anchors = [];\n  const re = /<a\\b[^>]*?\\bhref\\s*=\\s*(\"([^\"]*)\"|'([^']*)')[^>]*>([\\s\\S]*?)<\\/a>/gi;\n  let m;\n  while ((m = re.exec(html))) {\n    const ad = adOf(m[2] !== undefined ? m[2] : m[3]);\n    if (ad) anchors.push({ ad, start: m.index, end: re.lastIndex, text: stripTags(m[4]) });\n  }\n  const order = [];\n  const groups = new Map();\n  for (const a of anchors) {\n    if (!groups.has(a.ad.url)) { groups.set(a.ad.url, { ad: a.ad, start: a.start, texts: [] }); order.push(a.ad.url); }\n    groups.get(a.ad.url).texts.push(a.text);\n  }\n  return order.map((url, i) => {\n    const g = groups.get(url);\n    const end = i + 1 < order.length ? groups.get(order[i + 1]).start : Math.min(html.length, g.start + 6000);\n    return leadFrom(g.ad, g.texts, htmlToLines(html.slice(g.start, end)));\n  }).filter(Boolean);\n}\n\nfunction fromText(text) {\n  const lines = String(text || '').split(/\\r?\\n/).map((l) => l.trim());\n  const out = [];\n  const seen = new Set();\n  lines.forEach((line, i) => {\n    for (const raw of line.match(/https?:\\/\\/\\S+/g) || []) {\n      const ad = adOf(raw.replace(/[>)\\].,]+$/, ''));\n      if (!ad || seen.has(ad.url)) continue;\n      seen.add(ad.url);\n      const before = lines.slice(Math.max(0, i - 3), i).filter(Boolean).reverse();\n      const rest = line.replace(raw, '').trim();\n      const near = [rest, ...before, ...lines.slice(i + 1, i + 3)].filter(Boolean);\n      const rawTitle = pickTitle([rest].filter(Boolean), before);\n      if (!rawTitle) continue;\n      const title = cleanTitle(rawTitle);\n      const lead = { title: title.slice(0, 500), price: priceIn([rawTitle !== title ? rawTitle : '', ...near.filter((l) => l !== rawTitle)].filter(Boolean)),\n                     city: ad.source === 'Kijiji' ? kijijiCity(ad.url) : craigslistCity(ad.url, near), url: ad.url, source: ad.source };\n      out.push(lead);\n    }\n  });\n  return out;\n}\n\nfunction parseAlert(email) {\n  const e = email || {};\n  const html = String(e.html || '');\n  const leads = html.trim() ? fromHtml(html) : [];\n  const all = leads.length ? leads : fromText(e.text || '');\n  const seen = new Set();\n  return all.filter((l) => !seen.has(l.url) && seen.add(l.url));\n}\n\nif (typeof module !== 'undefined' && module.exports) {\n  module.exports = { parseAlert, adOf, kijijiCity, priceIn, htmlToLines };\n}\n\n// ---- n8n glue: one output item per alert email that had ads in it ----\nconst out = [];\nfor (const item of $input.all()) {\n  const j = item.json || {};\n  const from = (j.from && (j.from.text || (j.from.value && j.from.value[0] && j.from.value[0].address))) || '';\n  const leads = parseAlert({ from, subject: j.subject || '', html: j.html || j.textAsHtml || '', text: j.text || '' });\n  if (leads.length) out.push({ json: { subject: j.subject || '', from, count: leads.length, leads } });\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "b6f0c7a2-1f3e-4c8e-9a51-6d2c1e4f0a03",
+      "name": "Send to FlipTrack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8080/api/leads",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ leads: $json.leads }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "b6f0c7a2-1f3e-4c8e-9a51-6d2c1e4f0a04",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -420
+      ],
+      "parameters": {
+        "content": "## FlipTrack lead feed\n\nReads Kijiji and Craigslist **saved-search alert emails** from Gmail every 5 minutes and sends each ad to the FlipTrack deal inbox, where it's matched, scored and de-duplicated.\n\n**Your steps**\n1. *Gmail: new alert emails* → Credential → create a **Gmail OAuth2** credential and sign in.\n2. *Send to FlipTrack* → Credential → create a **Header Auth** credential: Name `Authorization`, Value `Bearer ftl_…` (the token from FlipTrack → Deal inbox → Intake setup).\n3. Check the URL in *Send to FlipTrack*: `http://127.0.0.1:8080/api/leads` is FlipTrack in Docker; the dev server is `http://127.0.0.1:8091/api/leads`.\n4. Save, then switch the workflow **Active**.\n\nParsing lives in the FlipTrack repo (`app/fliptrack/feeds/alerts.js`, tested); rebuild this workflow from there after changing it.",
+        "height": 380,
+        "width": 760
+      }
+    }
+  ],
+  "connections": {
+    "Gmail: new alert emails": {
+      "main": [
+        [
+          {
+            "node": "Parse ads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse ads": {
+      "main": [
+        [
+          {
+            "node": "Send to FlipTrack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "tags": []
+}
