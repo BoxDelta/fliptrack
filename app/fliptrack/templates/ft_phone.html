@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Phone & HTTPS{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Phone &amp; HTTPS</h1><div class="sub">Phones only allow the camera on https pages. Trust FlipTrack's certificate once, then scan labels with the phone.</div></div>
+  <div class="row"><a class="btn" href="/settings/fliptrack">← FlipTrack settings</a></div></div>
+
+{% if not https %}
+<div class="card">
+  <h2>1. Turn on HTTPS (on the FlipTrack PC)</h2>
+  <p>HTTPS isn't set up yet. In a terminal on the PC that runs FlipTrack:</p>
+<pre class="ft-pre">cd ~/Projects/fliptrack
+bash tools/https-setup.sh</pre>
+  <p class="muted small">It starts a small HTTPS proxy (Caddy) on port 8443 with its own certificate authority and restarts FlipTrack. No password needed. Then reload this page.</p>
+</div>
+{% else %}
+<div class="grid g2">
+<div class="card">
+  <h2>1. Get the certificate on the phone</h2>
+  {% if ca_qr %}
+  <p>Scan with the phone's camera (phone on the same Wi-Fi):</p>
+  <div class="ft-label-prev"><div class="qr" style="width:170px">{{ ca_qr|safe }}</div>
+    <div class="small"><span class="mono">{{ ca_url }}</span><br><a href="/ft-https/fliptrack-ca.crt">Download here</a></div></div>
+  {% else %}
+  <p>The certificate isn't there yet. Check <code>docker logs fliptrack-https</code>, then reload.</p>
+  {% endif %}
+  {% if fingerprint %}<p class="muted small">SHA-256 fingerprint (to compare in the phone's certificate details):<br><span class="mono" style="word-break:break-all">{{ fingerprint }}</span></p>{% endif %}
+</div>
+<div class="card">
+  <h2>2. Trust it</h2>
+  <p><b>Android</b>: Settings → search <i>CA certificate</i> (Security → More security settings → Encryption &amp; credentials → Install a certificate → <b>CA certificate</b>) → Install anyway → pick <span class="mono">fliptrack-ca.crt</span> from Downloads. It asks for your screen lock.</p>
+  <p><b>iPhone</b> (open the link in <b>Safari</b>): Allow the download → Settings → <b>Profile Downloaded</b> → Install. Then Settings → General → About → <b>Certificate Trust Settings</b> → turn on <i>Caddy Local Authority</i>.</p>
+  <p class="muted small">This trusts only certificates made by this FlipTrack PC (the authority's key stays in <span class="mono">config/https</span>). Remove it any time from the same settings screen.</p>
+</div>
+</div>
+<div class="card">
+  <h2>3. Open FlipTrack on the phone</h2>
+  <div class="ft-label-prev"><div class="qr" style="width:170px">{{ scan_qr|safe }}</div>
+    <div><p>Scan this to open <b>Scan to test</b> over https, sign in, and allow the camera. Add it to the home screen for one tap next time.</p>
+      <p class="small mono">{{ scan_url }}</p></div></div>
+  <p class="muted small">If the page won't load: phone and PC on the same network? If this PC runs a firewall (ufw), allow the port once: <code>sudo ufw allow 8443/tcp</code>. If the PC's address changed, re-run <code>bash tools/https-setup.sh</code> (the phone keeps trusting it).</p>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Item labels</h2>
+  <p>Labels printed now link to <span class="mono">{{ label_base }}</span>/i/&lt;number&gt;{% if not https %} (the address this page was opened on){% endif %}. To use a different address, set <b>Label link address</b> in <a href="/settings/fliptrack">FlipTrack settings</a>.</p>
+  {% if on_https %}<p class="muted small">You're on https now: the camera works on <a href="/testing/scan">Scan to test</a>.</p>{% endif %}
+</div>
+{% endblock %}

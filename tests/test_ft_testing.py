@@ -104,8 +104,95 @@ def test_script_parsers():
                    "displays": ["HDMI-A-1"], "sound": ["HDA-Intel - HDA Intel PCH"], "usb_devices": 2}, inv
 
 
+def test_windows_bench():
+    """Phase 3c: the bench script on Windows (PowerShell/CIM readings, faked here) and the built-in tests."""
+    assert F.parse_ps_json("WARNING: x\r\n[{\"a\":1},{\"a\":2}]") == [{"a": 1}, {"a": 2}]
+    assert F.parse_ps_json("") is None and F.as_list({"a": 1}) == [{"a": 1}] and F.as_list(None) == []
+    assert F.parse_win_cpu([{"Name": "AMD Ryzen 7 5800X 8-Core Processor ", "NumberOfLogicalProcessors": 16}]) == \
+        {"model": "AMD Ryzen 7 5800X 8-Core Processor", "threads": 16}
+    assert F.parse_win_cpu({"Name": "Xeon", "NumberOfLogicalProcessors": 8})["threads"] == 8  # one object, not a list
+    mem = F.parse_win_memory([{"Capacity": 8589934592, "Speed": 3200, "ConfiguredClockSpeed": 3200, "PartNumber": "CMK16GX4M2B3200C16 "},
+                              {"Capacity": 8589934592, "Speed": 3200, "ConfiguredClockSpeed": 3200, "PartNumber": "CMK16GX4M2B3200C16"}])
+    assert mem == {"modules": 2, "size_gb": 16.0, "speed_mts": 3200, "parts": "CMK16GX4M2B3200C16"}, mem
+    gpus = F.parse_win_gpus([
+        {"Name": "Intel(R) UHD Graphics 630", "DriverVersion": "31.0.101.2111", "AdapterRAM": 1073741824, "ConfigManagerErrorCode": 0},
+        {"Name": "Parsec Virtual Display Adapter", "DriverVersion": "1.0", "AdapterRAM": 0, "ConfigManagerErrorCode": 0},
+        {"Name": "AMD Radeon RX 6700 XT", "DriverVersion": "31.0.24027.1012", "AdapterRAM": 4293918720, "ConfigManagerErrorCode": 0}])
+    assert [(g["name"], g["driver_ok"], g["vram_gb"]) for g in gpus] == \
+        [("AMD Radeon RX 6700 XT", True, None), ("Intel(R) UHD Graphics 630", True, 1.0)], gpus  # discrete first; 32-bit VRAM dropped
+    nodrv = F.parse_win_gpus({"Name": "Microsoft Basic Display Adapter", "DriverVersion": "10.0.22621.1", "ConfigManagerErrorCode": 0})
+    assert nodrv[0]["driver_ok"] is False and nodrv[0]["driver"] == ""
+    lhm = [{"Name": "Core (Tctl/Tdie)", "SensorType": "Temperature", "Value": 71.5, "Identifier": "/amdcpu/0/temperature/2"},
+           {"Name": "CCD1 (Tdie)", "SensorType": "Temperature", "Value": 69.0, "Identifier": "/amdcpu/0/temperature/3"},
+           {"Name": "GPU Core", "SensorType": "Temperature", "Value": 64.0, "Identifier": "/gpu-amd/0/temperature/0"},
+           {"Name": "GPU Hot Spot", "SensorType": "Temperature", "Value": 80.0, "Identifier": "/gpu-amd/0/temperature/2"},
+           {"Name": "Temperature", "SensorType": "Temperature", "Value": 41.0, "Identifier": "/nvme/0/temperature/0"},
+           {"Name": "CPU Core #1", "SensorType": "Load", "Value": 99.0, "Identifier": "/amdcpu/0/load/1"}]
+    assert F.parse_lhm(lhm, "cpu") == 71.5 and F.parse_lhm(lhm, "gpu") == 80.0 and F.parse_lhm(None) is None
+    assert abs(F.parse_win_acpi([{"CurrentTemperature": 3232}, {"CurrentTemperature": 0}]) - 50.05) < 0.06  # tenths of a kelvin
+    scan = F.parse_smart_scan(json.dumps({"devices": [{"name": "/dev/sda", "info_name": "/dev/sda", "type": "ata"},
+                                                      {"name": "/dev/nvme0", "info_name": "/dev/nvme0", "type": "nvme"}]}))
+    assert [(d["dev"], d["type"]) for d in scan] == [("/dev/sda", "ata"), ("/dev/nvme0", "nvme")] and F.parse_smart_scan("x") == []
+    assert F.win_physical_drive("/dev/sdb") == r"\\.\PhysicalDrive1" and F.win_physical_drive("/dev/pd3") == r"\\.\PhysicalDrive3"
+    assert F.win_physical_drive("/dev/nvme0") is None
+    inv = F.parse_win_inventory({
+        "net": [{"Name": "Ethernet", "InterfaceDescription": "Realtek PCIe 2.5GbE", "Status": "Up", "NdisPhysicalMedium": 14},
+                {"Name": "Wi-Fi", "InterfaceDescription": "Intel(R) Wi-Fi 6 AX200 160MHz", "Status": "Disconnected", "NdisPhysicalMedium": 9}],
+        "sound": {"Name": "Realtek High Definition Audio", "Status": "OK"},
+        "displays": [{"InstanceName": "DISPLAY\\GSM5B08\\5&1a2b3c&0&UID4352_0", "Active": True}],
+        "usb": 5, "system": {"Manufacturer": "System manufacturer", "Model": "System Product Name"},
+        "bios": {"SerialNumber": "To be filled by O.E.M."}})
+    assert inv == {"ifaces": [{"name": "Ethernet", "wifi": False, "up": True}, {"name": "Wi-Fi", "wifi": True, "up": False}],
+                   "displays": ["GSM5B08"], "sound": ["Realtek High Definition Audio"], "usb_devices": 5, "model": "", "serial": ""}, inv
+    assert F.parse_win_inventory({"system": {"Manufacturer": "Dell Inc.", "Model": "OptiPlex 7070"}, "bios": {"SerialNumber": "8XK2Q13"}})[
+        "model"] == "Dell Inc. OptiPlex 7070"
+    disks = F.parse_win_disks([{"FriendlyName": "Samsung SSD 970 EVO 500GB", "Size": 500107862016, "HealthStatus": "Healthy", "DeviceId": "0"}])
+    assert disks[0]["dev"] == "/dev/pd0" and disks[0]["size"] == "500G" and disks[0]["health"] == "Healthy"
+    assert F.parse_size("4G") == 4 * 1024**3 and F.parse_size("512M") == 512 * 1024**2 and F.parse_size("1.5g") == int(1.5 * 1024**3)
+
+    # built-in tests (used on Windows, and on Linux without stress-ng / memtester)
+    log = F.Log()
+    ok, detail = F.builtin_cpu_stress(1, 2, log)
+    assert ok and "2 threads" in detail and "0 wrong results" in detail, detail
+    ok, detail = F.ram_pattern_test(128 * 1024**2, 1, log)
+    assert ok and "128 MB" in detail and "0 bad" in detail, detail
+
+    # a whole-PC run as it would go on Windows: every reading faked through ps() / run()
+    import argparse
+    win = {"Win32_Processor": [{"Name": "Intel(R) Core(TM) i5-9500", "NumberOfLogicalProcessors": os.cpu_count()}],
+           "Win32_VideoController": [{"Name": "NVIDIA GeForce GTX 1660", "DriverVersion": "32.0.15.6094", "AdapterRAM": 4293918720,
+                                      "ConfigManagerErrorCode": 0}],
+           "Get-PhysicalDisk": [{"FriendlyName": "Samsung SSD 860", "Size": 250059350016, "HealthStatus": "Healthy", "DeviceId": "0"},
+                                {"FriendlyName": "ST1000DM003", "Size": 1000204886016, "HealthStatus": "Unhealthy", "DeviceId": "1"}],
+           "Get-NetAdapter": {"net": [{"Name": "Ethernet", "Status": "Up"}], "sound": [{"Name": "Realtek Audio"}],
+                              "displays": [{"InstanceName": "DISPLAY\\DEL4109\\x", "Active": True}], "usb": 3,
+                              "system": {"Manufacturer": "Dell Inc.", "Model": "OptiPlex 7070"}, "bios": {"SerialNumber": "8XK2Q13"}},
+           "LibreHardwareMonitor": [{"Name": "CPU Package", "SensorType": "Temperature", "Value": 58.0, "Identifier": "/intelcpu/0/temperature/6"}]}
+    calls = []
+
+    def fake_ps(script, timeout=60):
+        calls.append(script)
+        return next((v for k, v in win.items() if k in script), None)
+
+    real = (F.WIN, F.ps, F.run, F.total_ram)
+    F.WIN, F.ps, F.total_ram = True, fake_ps, lambda: 16 * 1024**3
+    F.run = lambda cmd, timeout=None, input=None: (127, f"{cmd[0]}: not installed")  # no nvidia-smi / smartctl on this "PC"
+    try:
+        a = argparse.Namespace(kind="pc", item=1, minutes=0, gpu_minutes=0, expect_gb=None, index=0, vram_minutes=0, yes=True,
+                               max_temp=None, on_fail="repair", simulate=False)
+        r = F.test_pc(a, F.Log())
+    finally:
+        F.WIN, F.ps, F.run, F.total_ram = real
+    assert r["model"] == "Dell Inc. OptiPlex 7070" and r["serial"] == "8XK2Q13", r
+    assert r["readings"]["gpu"] == "NVIDIA GeForce GTX 1660" and r["checks"]["gpu_driver"] is True
+    assert r["checks"]["drives_smart"] is False and any("ST1000DM003" in x for x in r["fail_reasons"]), r["fail_reasons"]
+    assert r["readings"]["displays"] == "DEL4109" and r["readings"]["usb_devices"] == 3 and r["checks"]["network"] is True
+    assert r["max_temp_c"] == 58.0 and r["checks"]["all_cores"] is True and r["readings"]["ram_gb"] == 16.0, r
+
+
 def main():
     test_script_parsers()
+    test_windows_bench()
 
     from app.db import SessionLocal
     from app.fliptrack import testing as T

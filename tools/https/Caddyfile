@@ -1,0 +1,15 @@
+# HTTPS in front of FlipTrack on the LAN, so a phone's camera works on the scan page.
+# Started by docker-compose.https.yml (set up with tools/https-setup.sh). Caddy runs its own
+# local certificate authority; the phone trusts its root once (FlipTrack → Settings → Phone & HTTPS).
+{
+	skip_install_trust
+	auto_https disable_redirects
+	admin off
+	# Phones connecting to an IP address send no SNI; answer them with the LAN IP's certificate.
+	default_sni {$FLIPTRACK_LAN_IP}
+}
+
+https://{$FLIPTRACK_LAN_IP}:8443, https://localhost:8443 {
+	tls internal
+	reverse_proxy {$FLIPTRACK_UPSTREAM:flipdesk:8080}
+}

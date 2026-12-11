@@ -15,7 +15,7 @@
 </div>
 
 <div class="card">
-  <h2>2. On the test PC (Linux)</h2>
+  <h2>2. On a Linux test PC</h2>
   <p class="small">Get the script and save the server and token (one time):</p>
 <pre class="ft-pre">curl -o fliptest.py {{ base }}/fliptest.py
 python3 fliptest.py setup --server {{ base }} --token {{ token or 'YOUR-TOKEN' }}</pre>
@@ -27,6 +27,20 @@ sudo python3 fliptest.py storage --item 1045 --device /dev/sdb   # SMART + read 
 python3 fliptest.py gpu --item 1042 --simulate   # try it without stressing anything</pre>
   <p class="muted small">Tools it uses if installed (Arch: <code>sudo pacman -S stress-ng lm_sensors smartmontools memtester glmark2</code>; gpu-burn from the AUR). It asks about things it can't see (artifacts, fan noise); add <code>--yes</code> to skip those. Failed parts go to Repair, or to Parts only with <code>--on-fail parts</code>.</p>
   <p class="muted small">The server address must be reachable from the test PC (use this PC's LAN address, not localhost, if the test PC is a different machine).</p>
+</div>
+
+<div class="card">
+  <h2>2b. On a Windows test PC</h2>
+  <p class="small">Install Python 3 from python.org (or <code>winget install Python.Python.3.12</code>). Then open <b>PowerShell as Administrator</b> (drive health, raw read speed and temperatures need it):</p>
+<pre class="ft-pre">Invoke-WebRequest -UseBasicParsing {{ base }}/fliptest.py -OutFile fliptest.py
+py fliptest.py setup --server {{ base }} --token {{ token or 'YOUR-TOKEN' }}</pre>
+  <p class="small">Then, for each item:</p>
+<pre class="ft-pre">py fliptest.py pc --item 1046                 # whole PC: CPU stress, RAM, drives, GPU driver, network, USB, audio, displays
+py fliptest.py gpu --item 1042                # asks you to start FurMark or Unigine Heaven, watches temps meanwhile
+py fliptest.py cpu --item 1043                # built-in stress on all threads
+py fliptest.py ram --item 1044                # built-in pattern test (MemTest86 from USB is more thorough)
+py fliptest.py storage --item 1045 --device /dev/sdb   # SMART + read speed (list drives: smartctl --scan)</pre>
+  <p class="muted small">Optional tools: <b>smartmontools</b> for Windows (smartmontools.org; tick "add to PATH") for SMART details, else Windows' own disk health is used; <b>LibreHardwareMonitor</b> running as admin for CPU/GPU temperatures (NVIDIA cards also report through nvidia-smi); <b>memtest_vulkan.exe</b> next to fliptest.py for the VRAM test. Without a temperature source the result has no max temperature.</p>
 </div>
 
 <div class="card">

@@ -49,7 +49,7 @@ window.addEventListener('load', () => {
     requestAnimationFrame(tick);
   }
   (async () => {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg.textContent = 'No camera here (it needs https or localhost): type or use a USB scanner.'; return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg.innerHTML = 'No camera here: it needs https. Type, use a USB scanner, or set up <a href="/settings/fliptrack/phone">Phone &amp; HTTPS</a>.'; return; }
     try {
       if ('BarcodeDetector' in window) detector = new BarcodeDetector({ formats: ['qr_code', 'code_128', 'code_39', 'ean_13', 'data_matrix'] });
     } catch (e) { detector = null; }

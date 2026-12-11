@@ -14,14 +14,15 @@ from sqlalchemy.orm import Session
 from ...db import get_db
 from ...models import Item
 from ...services import labels as L
-from ...services import locations as locsvc
 from ...util import utcnow
 from ...web import form, redirect, render
+from .. import phone
 from .. import testing as T
 from ..local import get_serial
 
 router = APIRouter()
 SCRIPT = Path(__file__).resolve().parent.parent / "bench" / "fliptest.py"
+LAYOUT_COOKIE = "ft_label_layout"
 
 
 def _item(db: Session, iid: int) -> Item:
@@ -68,7 +69,7 @@ def _label_items(request: Request, db: Session) -> tuple[list[dict], dict, dict]
     raw = (p.get("ids") or "").replace(" ", "").split(",") + p.getlist("pick")  # ids=1,2 or ticked boxes (pick=1&pick=2)
     ids = list(dict.fromkeys(int(x) for x in raw if x.isdigit()))[:500]
     items = db.query(Item).filter(Item.id.in_(ids)).order_by(Item.id).all() if ids else []
-    base = locsvc.public_base(request)
+    base = phone.label_base(request)
     labs = []
     for it in items:
         sn = get_serial(db, it.id)
@@ -79,7 +80,8 @@ def _label_items(request: Request, db: Session) -> tuple[list[dict], dict, dict]
         skip = max(0, min(int(p.get("skip") or 0), 29))
     except ValueError:
         copies, skip = 1, 0
-    opts = {"layout": p.get("layout") if p.get("layout") in L.LAYOUTS else "2x1-1", "copies": copies, "skip": skip,
+    lay = next((x for x in (p.get("layout"), request.cookies.get(LAYOUT_COOKIE)) if x in L.LAYOUTS), "2x1-1")  # last size used
+    opts = {"layout": lay, "copies": copies, "skip": skip,
             "ids": ",".join(str(i.id) for i in items)}
     return L.expand(labs, copies), L.layout(opts["layout"]), opts
 
@@ -90,8 +92,11 @@ def labels_page(request: Request, db: Session = Depends(get_db)):
     if not labs:
         return redirect("/testing", request, "Tick at least one item to print labels for.", "err")
     first = labs[0]
-    return render(request, "ft_item_labels.html", {"labs": labs, "lay": lay, "opts": opts, "layouts": L.LAYOUTS,
+    resp = render(request, "ft_item_labels.html", {"labs": labs, "lay": lay, "opts": opts, "layouts": L.LAYOUTS,
                                                     "preview": L.qr_svg(first["url"]), "first": first})
+    if request.query_params.get("layout") in L.LAYOUTS:  # next "Label" click starts on the same size
+        resp.set_cookie(LAYOUT_COOKIE, opts["layout"], max_age=365 * 86400, samesite="lax")
+    return resp
 
 
 @router.get("/testing/labels.pdf")

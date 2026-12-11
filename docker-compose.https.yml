@@ -1,0 +1,26 @@
+# HTTPS on your home network, so a phone's camera works on FlipTrack's scan page (browsers only
+# allow the camera on https). Caddy answers on https://<this PC's LAN IP>:8443 with a certificate
+# from its own local certificate authority; the phone trusts that authority once.
+#
+# Set up (and re-run when the PC's LAN address changes):  bash tools/https-setup.sh
+# The script adds this file to COMPOSE_FILE in .env, so a plain `docker compose up -d` includes it.
+# Trust it on the phone: FlipTrack → Settings → FlipTrack → Phone & HTTPS.
+services:
+  flipdesk:
+    env_file:
+      - path: ./config/https/lan.env   # FLIPTRACK_HTTPS_URL etc.: label links and the phone setup page
+        required: false
+  https:
+    image: caddy:2
+    container_name: fliptrack-https
+    restart: unless-stopped
+    user: "1000:1000"                  # same as flipdesk's PUID/PGID, so FlipTrack can read the CA certificate
+    depends_on: [flipdesk]
+    ports:
+      - "8443:8443"
+      - "8443:8443/udp"                # HTTP/3
+    env_file: ./config/https/lan.env   # FLIPTRACK_LAN_IP
+    volumes:
+      - ./tools/https/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./config/https/data:/data      # local CA (root.crt / root.key) and certificates: keep with your backups
+      - ./config/https/caddy-config:/config

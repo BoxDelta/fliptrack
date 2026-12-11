@@ -12,7 +12,8 @@ services:
       TZ: America/New_York
       PUID: 1000              # owner of files written to ./data and ./config
       PGID: 1000
-      PUBLIC_URL: https://flip.example.com   # the HTTPS address eBay will redirect to
+      # PUBLIC_URL: https://flip.example.com   # the HTTPS address eBay will redirect to (FlipTrack: unset while eBay is hidden;
+      #                                         # flipdesk's location labels link to it when set)
       # DB_TYPE: sqlite       # default; the database file is /data/flipdesk.db
       # Optional: set eBay keys here instead of in the web UI (they become read-only in the UI)
       # EBAY_CLIENT_ID: YourName-FlipDesk-PRD-xxxxxxxx-xxxxxxxx
