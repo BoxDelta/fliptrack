@@ -37,7 +37,7 @@ ENV
 drop_line
 echo "$LINE" >> "$ENVF"
 
-docker compose up -d
+docker compose up -d --build   # rebuilds FlipTrack from this checkout (needed for the Phone & HTTPS page)
 CA="config/https/data/caddy/pki/authorities/local/root.crt"
 for _ in $(seq 60); do
   [ -f "$CA" ] && curl -fsS --cacert "$CA" -o /dev/null -m 3 "https://$IP:8443/health" 2>/dev/null && break
