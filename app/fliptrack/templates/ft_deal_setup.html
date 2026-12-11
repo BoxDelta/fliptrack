@@ -9,14 +9,17 @@
   <form method="post" action="/settings/fliptrack/leads/token">{{ csrf_input() }}<button class="btn {{ 'primary' if not token }}" {% if token %}onclick="return confirm('Make a new token? The old one stops working.')"{% endif %}>{{ 'Make a new token' if token else 'Make a token' }}</button></form>
 </div>
 <div class="card">
-  <h2>Kijiji and Craigslist alerts (n8n)</h2>
-  <p>An n8n workflow reads the saved-search alert emails these sites send to your Gmail and adds every ad in them here.</p>
+  <h2>Kijiji and Craigslist alerts (n8n + AgentMail)</h2>
+  <p>Kijiji and Craigslist email you when a saved search has new ads. Those emails go to an <b>AgentMail</b> inbox; an n8n workflow checks it every 5 minutes and adds every ad here (each email is read once, and repeats are dropped).</p>
   <ol>
+    <li>Get the alerts into your AgentMail inbox, either way:
+      <ul><li>set your Kijiji / Craigslist account email to the AgentMail address, or</li>
+          <li>in Gmail, make a filter for <code>from:(kijiji.ca OR craigslist.org)</code> that forwards to the AgentMail address (Gmail asks you to confirm the forwarding address first: the confirmation email lands in AgentMail).</li></ul></li>
     <li>On Kijiji and Craigslist, save a search for each thing you buy (e.g. “rtx 3060”) and turn on its email alerts.</li>
-    <li>In n8n, open <b>{{ workflow_name }}</b> (or import <a href="/settings/fliptrack/leads/n8n-workflow.json">the workflow file</a>).</li>
-    <li>On <i>Gmail: new alert emails</i>, create a Gmail credential and sign in.</li>
-    <li>On <i>Send to FlipTrack</i>, create a Header Auth credential: name <code>Authorization</code>, value <code>Bearer</code> + a space + the token above.
-      The address is <code>http://127.0.0.1:8080/api/leads</code> for FlipTrack in Docker{% if base.endswith(':8091') %} (this dev server: <code>{{ base }}/api/leads</code>){% endif %}.</li>
+    <li>In n8n, open <b>{{ workflow_name }}</b> (or import <a href="/settings/fliptrack/leads/n8n-workflow.json">the workflow file</a>). In its <i>Settings</i> step, put your AgentMail inbox address.</li>
+    <li>Create a Header Auth credential <i>AgentMail</i>: name <code>Authorization</code>, value <code>Bearer</code> + a space + your AgentMail API key. Pick it on <i>List messages</i>, <i>Get message</i> and <i>Label as seen</i>.</li>
+    <li>Create a Header Auth credential <i>FlipTrack leads</i>: name <code>Authorization</code>, value <code>Bearer</code> + a space + the token above. Pick it on <i>Send to FlipTrack</i>.
+      FlipTrack's address (in <i>Settings</i>) is <code>http://127.0.0.1:8080/api/leads</code> for FlipTrack in Docker{% if base.endswith(':8091') %} (this dev server: <code>{{ base }}/api/leads</code>){% endif %}.</li>
     <li>Save and switch the workflow on. New alerts show up in the <a href="/deals">Deal inbox</a> within 5 minutes.</li>
   </ol>
 </div>

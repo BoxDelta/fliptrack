@@ -26,17 +26,36 @@ from app.main import app  # noqa: E402
 JS = "app/fliptrack/feeds/alerts.js"
 WF = "app/fliptrack/feeds/n8n-lead-feeds.json"
 
-# Runs the workflow's Code node the way n8n does (inside an async function, in a fresh sandbox
-# without require/module) and prints its output for one fixture.
+# Runs the workflow's two Code nodes the way n8n does (inside an async function, in a fresh sandbox without
+# require/module), on an AgentMail-shaped inbox listing and messages, and prints what they output.
 SANDBOX = r"""
 const vm = require('vm'), fs = require('fs'), path = require('path');
 const root = process.argv[process.argv.length - 1];
 const wf = JSON.parse(fs.readFileSync(path.join(root, '%s'), 'utf8'));
-const code = wf.nodes.find((n) => n.name === 'Parse ads').parameters.jsCode;
-const html = fs.readFileSync(path.join(root, 'tests/feeds/fixtures/kijiji_alert.html'), 'utf8');
-const items = [{ json: { subject: '3 new ads', from: { text: 'Kijiji <noreply@kijiji.ca>' }, html } }, { json: { subject: 'other', html: '<p>hi</p>' } }];
-const ctx = vm.createContext({ $input: { all: () => items } });
-vm.runInContext('(async function () {' + code + '\n})()', ctx).then((out) => process.stdout.write(JSON.stringify(out)));
+const code = (name) => wf.nodes.find((n) => n.name === name).parameters.jsCode;
+const fx = (f) => fs.readFileSync(path.join(root, 'tests/feeds/fixtures', f), 'utf8');
+const run = (name, items, inbox) => {
+  const ctx = vm.createContext({ $input: { all: () => items }, $: () => ({ first: () => ({ json: { inbox } }) }) });
+  return vm.runInContext('(async function () {' + code(name) + '\n})()', ctx);
+};
+(async () => {
+  const listing = [{ json: { count: 4, messages: [
+    { message_id: '<a1@kijiji.ca>', from: 'Kijiji <noreply@kijiji.ca>', subject: '3 new ads', labels: ['received'] },
+    { message_id: '<a2@craigslist.org>', from: 'craigslist <noreply@craigslist.org>', subject: 'alert', labels: ['received', 'fliptrack-seen'] },
+    { message_id: '<a3@agentmail.to>', from: 'me@agentmail.to', subject: 'sent by me', labels: ['sent'] },
+    { message_id: '<a4@gmail.com>', from: 'Box <box@example.com>', subject: 'Fwd: craigslist alert', labels: ['received', 'unread'] },
+  ] } }];
+  const picked = await run('Pick new messages', listing, 'leads@agentmail.to');
+  let placeholder = '';
+  try { await run('Pick new messages', listing, 'PASTE-YOUR-INBOX@agentmail.to'); } catch (e) { placeholder = e.message; }
+  const messages = [
+    { json: { inbox_id: 'leads@agentmail.to', message_id: '<a1@kijiji.ca>', from: 'Kijiji <noreply@kijiji.ca>', subject: '3 new ads', html: fx('kijiji_alert.html') } },
+    { json: { inbox_id: 'leads@agentmail.to', message_id: '<a4@gmail.com>', from: 'Box <box@example.com>', subject: 'Fwd: alert', text: fx('craigslist_alert.txt') } },
+    { json: { inbox_id: 'leads@agentmail.to', message_id: '<a5@x>', from: 'someone@example.com', subject: 'hello', text: 'no ads here' } },
+  ];
+  const parsed = await run('Parse ads', messages, 'leads@agentmail.to');
+  process.stdout.write(JSON.stringify({ picked, placeholder, parsed }));
+})();
 """ % WF
 
 
@@ -72,13 +91,28 @@ def main():
     wf = json.loads(committed)
     assert wf["active"] is False and wf["id"] == B.WORKFLOW_ID
     names = {n["name"]: n for n in wf["nodes"]}
-    assert set(names) == {"Gmail: new alert emails", "Parse ads", "Send to FlipTrack", "Setup"}
+    assert set(names) == {"Every 5 minutes", "Settings", "List messages", "Pick new messages", "Get message", "Parse ads",
+                          "Has ads?", "Send to FlipTrack", "Label as seen", "Setup"}
     assert all("credentials" not in n for n in wf["nodes"]), "no credentials in the shared file"
-    assert "ftl_" not in committed.replace("ftl_…", "")
-    assert names["Gmail: new alert emails"]["parameters"]["filters"]["q"] == "from:(kijiji.ca OR craigslist.org)"
-    assert names["Gmail: new alert emails"]["parameters"]["simple"] is False  # full email, with its HTML
+    assert "ftl_" not in committed.replace("ftl_…", "") and "am_" not in committed
+    sets = {a["name"]: a["value"] for a in names["Settings"]["parameters"]["assignments"]["assignments"]}
+    assert sets == {"inbox": B.INBOX_PLACEHOLDER, "fliptrack_url": "http://127.0.0.1:8080/api/leads"}
+    api = "https://api.agentmail.to/v0/inboxes/{{ encodeURIComponent($('Settings').first().json.inbox.trim()) }}/messages"
+    lst, get, lab = (names[n]["parameters"] for n in ("List messages", "Get message", "Label as seen"))
+    assert (lst["method"], lst["url"], lst["genericAuthType"]) == ("GET", "=" + api, "httpHeaderAuth")
+    assert lst["queryParameters"]["parameters"] == [{"name": "limit", "value": "50"}]
+    assert (get["method"], get["url"]) == ("GET", "=" + api + "/{{ encodeURIComponent($json.message_id) }}")
+    assert (lab["method"], json.loads(lab["jsonBody"])) == ("PATCH", {"add_labels": ["fliptrack-seen"]})
     http = names["Send to FlipTrack"]["parameters"]
-    assert (http["url"], http["genericAuthType"], http["method"]) == ("http://127.0.0.1:8080/api/leads", "httpHeaderAuth", "POST")
+    assert (http["url"], http["genericAuthType"], http["method"]) == ("={{ $('Settings').first().json.fliptrack_url }}", "httpHeaderAuth", "POST")
+    c = wf["connections"]
+    assert [x["node"] for x in c["Has ads?"]["main"][0]] == ["Send to FlipTrack"] and [x["node"] for x in c["Has ads?"]["main"][1]] == ["Label as seen"]
+    assert c["Send to FlipTrack"]["main"][0][0]["node"] == "Label as seen"  # labelled only after a successful send
+    order, node = [], "Every 5 minutes"
+    while node in c and node != "Has ads?":
+        node = c[node]["main"][0][0]["node"]
+        order.append(node)
+    assert order == ["Settings", "List messages", "Pick new messages", "Get message", "Parse ads", "Has ads?"], order
     assert names["Parse ads"]["parameters"]["jsCode"].startswith(open(os.path.join(ROOT, JS)).read().rstrip())
 
     # ---- the parser (JS)
@@ -90,8 +124,13 @@ def main():
         print(run(["tests/feeds/alerts.test.js"]).strip(), f"(on {where})")
         parsed = json.loads(run(["tests/feeds/alerts.test.js", "--dump"]))
         out = json.loads(run(["-e", SANDBOX, ROOT]))
-        assert len(out) == 1 and out[0]["json"]["count"] == 3 and out[0]["json"]["from"] == "Kijiji <noreply@kijiji.ca>", out
-        assert out[0]["json"]["leads"][0]["title"] == "EVGA RTX 3060 12GB XC Gaming"
+        # new messages only: not already seen, not sent from the inbox; forwarded alerts count too
+        assert [x["json"]["message_id"] for x in out["picked"]] == ["<a1@kijiji.ca>", "<a4@gmail.com>"], out["picked"]
+        assert out["picked"][0]["json"]["inbox"] == "leads@agentmail.to"
+        assert "inbox address in the Settings step" in out["placeholder"]
+        # one item per message (so each gets labelled), ads only where there are some
+        assert [(x["json"]["message_id"], x["json"]["count"]) for x in out["parsed"]] == [("<a1@kijiji.ca>", 3), ("<a4@gmail.com>", 2), ("<a5@x>", 0)]
+        assert out["parsed"][0]["json"]["leads"][0]["title"] == "EVGA RTX 3060 12GB XC Gaming"
 
     # ---- city names from alerts find your travel distances
     assert DL.place_key("St. Catharines") == DL.place_key("Saint-Catharines") == DL.place_key("st catharines") == "st catharines"
@@ -106,7 +145,7 @@ def main():
             assert DL.Rules.load().km_for(Lead(title="x", city="Saint-Catharines")) == 90
             tok = DL.new_leads_token(db)
         setup = c.get("/settings/fliptrack/leads").text
-        assert "Kijiji and Craigslist alerts (n8n)" in setup and B.NAME in setup and "n8n-workflow.json" in setup
+        assert "Kijiji and Craigslist alerts (n8n + AgentMail)" in setup and "AgentMail API key" in setup and B.NAME in setup and "n8n-workflow.json" in setup
         r = c.get("/settings/fliptrack/leads/n8n-workflow.json")
         assert r.status_code == 200 and r.json()["name"] == B.NAME
 
