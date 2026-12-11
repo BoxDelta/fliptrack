@@ -46,3 +46,40 @@ a.ft-stage:hover{text-decoration:none;filter:brightness(1.15)}
   body:has(.ft-bottom) .mtop [data-nav-toggle],body:has(.ft-bottom) .mtop a[href="/scan"]{display:none}
   body:has(.ft-bottom) .mtop{padding-left:calc(env(safe-area-inset-left) + 14px)}
 }
+
+/* deal inbox */
+.ft-deals{display:grid;gap:10px}
+.ft-deal{display:grid;gap:6px;padding:12px 14px}
+.ft-deal-head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.ft-deal-title{font-weight:600;flex:1;min-width:12em}
+.ft-deal-price{font-weight:700;font-variant-numeric:tabular-nums}
+.ft-deal-nums{display:flex;gap:18px;flex-wrap:wrap;align-items:baseline}
+.ft-deal-nums > div{display:flex;gap:6px;align-items:baseline}
+.ft-deal-offer b{color:var(--accent,var(--info))}
+.ft-deal-offer.big{font-size:1.15em}
+.ft-deal-acts{gap:6px;flex-wrap:wrap}
+.ft-deal-acts form{display:flex;gap:6px;align-items:center;flex-wrap:nowrap;margin:0}
+.ft-deals .ft-deal{margin:0}
+input.ft-paid{width:7em;flex:none}
+.ft-verdict{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;background:var(--panel2);color:var(--muted)}
+.ft-verdict.buy{background:color-mix(in srgb,var(--profit,#2f9e44) 18%,transparent);color:var(--profit,#2f9e44)}
+.ft-verdict.negotiate,.ft-verdict.negotiating{background:var(--info-soft);color:var(--info)}
+.ft-verdict.skip,.ft-verdict.skipped{background:var(--bad-soft);color:var(--bad)}
+.ft-verdict.needs_value,.ft-verdict.review{background:var(--warn-soft);color:var(--warn)}
+.ft-why,.ft-low{color:var(--warn)}
+.ft-breakdown{width:100%;border-collapse:collapse;margin-top:8px}
+.ft-breakdown td{padding:5px 0;border-bottom:1px solid var(--line,#333);vertical-align:top}
+.ft-breakdown tr.sum td{font-weight:700}
+.ft-model-row{display:grid;grid-template-columns:minmax(14em,1.2fr) 2fr 9em 7em auto;gap:8px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line,#333)}
+.ft-mnamecat{display:flex;gap:6px}
+.ft-model-row input.ft-mname{flex:1;min-width:0}.ft-model-row input.ft-mcat{width:6.5em;flex:none}
+.ft-model-row input.ft-mres{width:6.5em}.ft-model-row select{width:auto}.ft-mpat{width:100%;font-size:12px}
+.ft-mpat.neg{border-color:var(--bad)}
+.ft-model-headrow{font-weight:600}
+.ft-model-row.ft-off{opacity:.55}
+.ft-token{word-break:break-all}
+@media (max-width:760px){
+  .ft-model-row{grid-template-columns:1fr 1fr}
+  .ft-model-row .ft-wide,.ft-mnamecat{grid-column:1 / -1}
+  .ft-model-headrow{display:none}
+}

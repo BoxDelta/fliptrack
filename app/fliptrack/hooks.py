@@ -123,12 +123,13 @@ def install(app: FastAPI) -> None:
     app.user_middleware.append(Middleware(BaseHTTPMiddleware, dispatch=_ebay_guard))
     # /ft-static/: icons and CSS. /fliptest.py: the bench script (no secrets). /api/items/: only the
     # bench results route lives there, and it checks the bench token itself (routers/testing.py).
-    extra = tuple(p for p in ("/ft-static/", "/fliptest.py", "/api/items/") if p not in web.PUBLIC_PATHS)
+    # /api/leads: lead intake (n8n); checks the leads token itself (routers/deals.py).
+    extra = tuple(p for p in ("/ft-static/", "/fliptest.py", "/api/items/", "/api/leads") if p not in web.PUBLIC_PATHS)
     web.PUBLIC_PATHS = web.PUBLIC_PATHS + extra
     from .local import sync_marketplaces
     sync_marketplaces()
-    from .routers import branding, dashboard, ft_settings, items, testing
-    for r in (branding.router, dashboard.router, testing.router, ft_settings.router, items.router):
+    from .routers import branding, dashboard, deals, ft_settings, items, testing
+    for r in (branding.router, dashboard.router, testing.router, deals.router, ft_settings.router, items.router):
         app.include_router(r)
 
 

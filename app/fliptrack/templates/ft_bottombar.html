@@ -1,7 +1,8 @@
-{#- Phone bottom tabs (design doc: Deals, Stock, Scan, Sales, More). Deals waits for the deal inbox. -#}
+{#- Phone bottom tabs (design doc: Deals, Stock, Scan, Sales, More). -#}
 {%- set m = ft.menu(path, admin, auth_mode) -%}
 {%- set cur = m.current.key if m.current else '' -%}
 <nav class="ft-bottom" aria-label="Main">
+  <a href="/deals" class="{{ 'on' if cur == 'deal' }}"><span class="i">◎</span>Deals</a>
   <a href="/inventory" class="{{ 'on' if cur == 'stock' and not path.startswith('/scan') }}"><span class="i">▦</span>Stock</a>
   <a href="/scan" class="{{ 'on' if path.startswith('/scan') }}"><span class="i">⌗</span>Scan</a>
   <a href="/sales" class="{{ 'on' if cur == 'sales' }}"><span class="i">$</span>Sales</a>

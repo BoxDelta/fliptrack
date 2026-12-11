@@ -1,0 +1,67 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_input with context %}
+{% block title %}{{ lead.title }}{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>{{ lead.title }}</h1>
+  <div class="sub">Lead #{{ lead.id }} · {{ statuses[lead.status] }}{% if lead.source %} · {{ lead.source }}{% endif %} · added {{ lead.created_at|dt('%b %d') }}{% if lead.url %} · <a href="{{ lead.url }}" target="_blank" rel="noopener noreferrer">open the ad ↗</a>{% endif %}</div></div>
+  <div class="row"><a class="btn" href="/deals">← Deal inbox</a></div></div>
+<div class="grid g2">
+<div>
+<div class="card">
+  <h2>{% if lead.status in ('lead', 'negotiating') %}<span class="ft-verdict {{ s.verdict }}">{{ verdicts[s.verdict] }}</span>{% else %}{{ statuses[lead.status] }}{% endif %}</h2>
+  {% if why %}<p class="ft-why">⚠ {{ why }}. Pick the model below (or skip the lead).</p>{% endif %}
+  {% if lead.status == 'bought' %}<p>Paid {{ lead.paid|money }}{% if lead.item_id %} · <a href="/inventory/{{ lead.item_id }}">inventory item #{{ lead.item_id }}</a>{% endif %}</p>{% endif %}
+  {% if s.resale is not none %}
+    {% if s.walk %}<p class="ft-deal-offer big">Offer <b>{{ s.offer|money }}</b>, walk away above <b>{{ s.walk|money }}</b></p>
+    {% else %}<p class="neg">No price clears your floor: the costs eat the resale value.</p>{% endif %}
+    {% if s.confidence == 'low' %}<p class="ft-low">⚠ Low confidence: {{ s.resale_from }}. Fewer than 3 of your own sales; check prices before you go.</p>{% endif %}
+    <table class="ft-breakdown">
+      {% for label, v, note in s.lines %}<tr><td>{{ label }}{% if note %}<div class="small muted">{{ note }}</div>{% endif %}</td><td class="r">{{ v|money }}</td></tr>{% endfor %}
+      <tr class="sum"><td>Left before paying</td><td class="r">{{ s.net|money }}</td></tr>
+      {% if s.profit is not none %}
+      <tr><td>Asking price (P)</td><td class="r">{{ (-lead.price)|money }}</td></tr>
+      <tr class="sum"><td>Expected profit{% if s.roi is not none %} <span class="muted small">({{ (s.roi * 100)|round|int }}% ROI)</span>{% endif %}<div class="small muted">needs {{ s.need|money }} at this price</div></td><td class="r {{ 'pos' if s.profit >= s.need else 'neg' }}">{{ s.profit|money }}</td></tr>
+      {% endif %}
+    </table>
+    {% if s.comps %}<p class="small muted">Your sales: {% for c in s.comps[:10] %}{{ c|money }}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+  {% elif s.verdict == 'needs_value' %}
+    <p class="ft-why">No sales of {{ s.model.name }} yet and no manual value. Set a resale value below, or on the <a href="/deals/models#m{{ s.model.id }}">model</a> for every lead.</p>
+  {% endif %}
+  {% if lead.status in ('lead', 'negotiating') and s.model %}
+  <form method="post" action="/deals/{{ lead.id }}/buy" class="row" style="margin-top:12px">{{ csrf_input() }}
+    <label class="small" for="paid">Paid</label><input id="paid" type="number" name="paid" step="any" min="0" inputmode="decimal" value="{{ '%g'|format(lead.price) if lead.price is not none }}" class="ft-paid" required>
+    <button class="btn primary">Buy: add to inventory</button></form>
+  {% endif %}
+  {% if lead.status != 'bought' %}
+  <form method="post" action="/deals/{{ lead.id }}/status" class="row" style="margin-top:8px">{{ csrf_input() }}
+    {% if lead.status == 'lead' %}<button class="btn sm" name="status" value="negotiating">Negotiating</button>{% endif %}
+    {% if lead.status != 'skipped' %}<button class="btn sm" name="status" value="skipped">Skip</button>{% endif %}
+    {% if lead.status != 'lead' %}<button class="btn sm" name="status" value="lead">Back to new</button>{% endif %}
+  </form>
+  {% endif %}
+</div>
+{% if lead.body %}<div class="card"><h2>Ad text</h2><pre class="ft-pre">{{ lead.body }}</pre></div>{% endif %}
+</div>
+<form method="post" action="/deals/{{ lead.id }}" class="card stack">{{ csrf_input() }}
+  <h2>Details</h2>
+  <div class="field"><label>Model</label><select name="model_id">
+    <option value="auto">Match from the title{% if not lead.model_locked and s.model %} ({{ s.model.name }}){% endif %}</option>
+    <option value="" {{ 'selected' if lead.model_locked and not lead.model_id }}>None (keep in review)</option>
+    {% for m in models %}<option value="{{ m.id }}" {{ 'selected' if lead.model_locked and lead.model_id == m.id }}>{{ m.category }} · {{ m.name }}</option>{% endfor %}
+  </select></div>
+  <div class="fields">
+    <div class="field"><label>Asking price</label><input type="number" name="price" step="any" min="0" inputmode="decimal" value="{{ '%g'|format(lead.price) if lead.price is not none }}"></div>
+    <div class="field"><label>City</label><input type="text" name="city" value="{{ lead.city or '' }}"></div>
+  </div>
+  <div class="fields">
+    <div class="field"><label>Round trip (km)</label><input type="number" name="km" step="any" min="0" inputmode="decimal" value="{{ '%g'|format(lead.km) if lead.km is not none }}" placeholder="{{ '%g'|format(s.km) if s.km is not none else 'unknown' }}"></div>
+    <div class="field"><label>Resale value for this lead</label><input type="number" name="resale_override" step="any" min="0" inputmode="decimal" value="{{ '%g'|format(lead.resale_override) if lead.resale_override is not none }}" placeholder="{{ '%g'|format(s.resale) if s.resale is not none and not lead.resale_override else 'from your sales' }}"></div>
+  </div>
+  <div class="fields">
+    <div class="field"><label>Source</label><input type="text" name="source" value="{{ lead.source or '' }}"></div>
+    <div class="field"><label>Link</label><input type="url" name="url" value="{{ lead.url or '' }}"></div>
+  </div>
+  <div class="field"><label>Notes</label><textarea name="notes" rows="3">{{ lead.notes or '' }}</textarea></div>
+  <div class="row"><button class="btn primary">Save</button></div>
+</form>
+</div>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_input with context %}
+{% block title %}Add lead{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Add lead</h1><div class="sub">Type the basics, or paste the whole ad: the title, price and city are picked out of it.</div></div>
+  <div class="row"><a class="btn" href="/deals">← Deal inbox</a></div></div>
+<form method="post" action="/deals/new" class="card stack ft-lead-form">{{ csrf_input() }}
+  <div class="field"><label>Title</label><input type="text" name="title" autofocus placeholder="e.g. EVGA RTX 3060 12GB" maxlength="500"></div>
+  <div class="fields">
+    <div class="field"><label>Asking price</label><input type="number" name="price" step="any" min="0" inputmode="decimal" placeholder="from the ad"></div>
+    <div class="field"><label>City</label><input type="text" name="city" list="ft-cities" placeholder="from the ad"></div>
+  </div>
+  <div class="field"><label>Link to the ad</label><input type="url" name="url" inputmode="url" placeholder="https://…"></div>
+  <div class="fields">
+    <div class="field"><label>Source</label><input type="text" name="source" list="ft-sources" placeholder="Facebook Marketplace"></div>
+    <div class="field"><label>Round trip (km)</label><input type="number" name="km" step="any" min="0" inputmode="decimal" placeholder="from your city list"></div>
+  </div>
+  <div class="field"><label>Ad text (optional)</label><textarea name="body" rows="4" placeholder="Paste the ad here. If Title is empty, its first line is used."></textarea></div>
+  <div class="row"><button class="btn primary">Add and score</button><button class="btn" name="again" value="1">Add and add another</button></div>
+</form>
+<datalist id="ft-cities">{% for c in cities %}<option value="{{ c }}">{% endfor %}</datalist>
+<datalist id="ft-sources"><option value="Facebook Marketplace"><option value="Kijiji"><option value="Craigslist"><option value="eBay"><option value="Friend"></datalist>
+{% endblock %}

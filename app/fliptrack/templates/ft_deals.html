@@ -1,0 +1,60 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_input with context %}
+{% block title %}Deal inbox{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Deal inbox</h1><div class="sub">Ads you might buy, scored on your own sold prices. Best profit first; anything that doesn't clearly match one model waits in Needs review.</div></div>
+  <div class="row"><a class="btn primary" href="/deals/new">+ Add lead</a><a class="btn" href="/deals/models">Models</a>{% if admin %}<a class="btn" href="/settings/fliptrack/leads">Intake setup</a>{% endif %}</div></div>
+
+<div class="tabs">
+  {% for k, l in tabs.items() %}<a href="?tab={{ k }}" class="{{ 'on' if tab == k }}">{{ l }} <span class="muted">{{ counts[k] }}</span></a>{% endfor %}
+</div>
+
+{% if rows %}
+<div class="ft-deals">
+{% for r in rows %}{% set l = r.lead %}{% set s = r.s %}
+  <div class="card ft-deal">
+    <div class="ft-deal-head">
+      {% if l.status in ('lead', 'negotiating') %}<span class="ft-verdict {{ s.verdict }}">{{ verdicts[s.verdict] }}</span>{% else %}<span class="ft-verdict {{ l.status }}">{{ statuses[l.status] }}</span>{% endif %}
+      {% if l.status == 'negotiating' %}<span class="ft-verdict negotiating">Negotiating</span>{% endif %}
+      <a href="/deals/{{ l.id }}" class="ft-deal-title">{{ l.title }}</a>
+      <span class="ft-deal-price">{{ l.price|money if l.price is not none else 'no price' }}</span>
+    </div>
+    <div class="small muted">{{ s.model.name if s.model else 'No model' }}{% if l.city %} · {{ l.city }}{% endif %}{% if l.source %} · {{ l.source }}{% endif %} · {{ l.created_at|dt('%b %d') }}{% if l.url %} · <a href="{{ l.url }}" target="_blank" rel="noopener noreferrer">ad ↗</a>{% endif %}</div>
+    {% if r.why %}<div class="small ft-why">⚠ {{ r.why }}</div>{% endif %}
+    {% if l.status == 'bought' %}
+      <div class="small">Paid {{ l.paid|money }}{% if l.item_id %} · <a href="/inventory/{{ l.item_id }}">item #{{ l.item_id }}</a>{% endif %}</div>
+    {% elif s.resale is not none %}
+      <div class="ft-deal-nums">
+        {% if s.profit is not none %}<div><span class="muted small">Profit</span><b class="{{ 'pos' if s.profit >= s.need else 'neg' }}">{{ s.profit|money }}</b>{% if s.roi is not none %} <span class="small muted">{{ (s.roi * 100)|round|int }}% ROI</span>{% endif %}</div>{% endif %}
+        <div><span class="muted small">Resale</span>{{ s.resale|money }}</div>
+        {% if s.walk %}<div class="ft-deal-offer">Offer <b>{{ s.offer|money }}</b>, walk away above <b>{{ s.walk|money }}</b></div>
+        {% else %}<div class="ft-deal-offer neg">No price works at your floor</div>{% endif %}
+      </div>
+      {% if s.confidence == 'low' %}<div class="small ft-low">⚠ Low confidence: {{ s.resale_from }}</div>{% endif %}
+    {% elif s.verdict == 'needs_value' %}
+      <div class="small ft-why">No sales of {{ s.model.name }} yet and no manual value: <a href="/deals/models#m{{ s.model.id }}">set a resale value</a> or one on <a href="/deals/{{ l.id }}">this lead</a>.</div>
+    {% endif %}
+    {% if l.status in ('lead', 'negotiating', 'skipped') %}
+    <div class="row ft-deal-acts">
+      {% if l.status != 'skipped' and s.model %}
+      <form method="post" action="/deals/{{ l.id }}/buy" class="row">{{ csrf_input() }}
+        <input type="number" name="paid" step="any" min="0" inputmode="decimal" value="{{ '%g'|format(l.price) if l.price is not none }}" aria-label="Paid" class="ft-paid" required>
+        <button class="btn sm primary">Buy</button></form>
+      {% endif %}
+      <form method="post" action="/deals/{{ l.id }}/status" class="row">{{ csrf_input() }}<input type="hidden" name="back" value="/deals?tab={{ tab }}">
+        {% if l.status == 'lead' %}<button class="btn sm" name="status" value="negotiating">Negotiating</button>{% endif %}
+        {% if l.status != 'skipped' %}<button class="btn sm" name="status" value="skipped">Skip</button>{% else %}<button class="btn sm" name="status" value="lead">Back to inbox</button>{% endif %}
+      </form>
+      {% if not s.model %}<a class="btn sm primary" href="/deals/{{ l.id }}">Pick model</a>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+{% endfor %}
+</div>
+{% else %}
+<div class="card empty">
+  {% if tab == 'inbox' %}No leads yet. <a href="/deals/new">Add one</a> from an ad you've seen{% if admin %}, or <a href="/settings/fliptrack/leads">connect n8n</a> to feed them in{% endif %}.
+  {% elif tab == 'review' %}Nothing needs review.{% else %}Nothing here yet.{% endif %}
+</div>
+{% endif %}
+<p class="small muted">Floor: {{ rules.floor|money }} or {{ (rules.min_roi * 100)|round|int }}% ROI, whichever is higher · time {{ rules.hourly|money }}/h · driving {{ '%g'|format(rules.cost_km) }}/km{% if admin %} · <a href="/settings/fliptrack">change</a>{% endif %}</p>
+{% endblock %}

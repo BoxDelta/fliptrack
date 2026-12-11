@@ -43,3 +43,42 @@ class ItemStage(Base):
     item_id: Mapped[int] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"), primary_key=True)
     stage: Mapped[str] = mapped_column(String(20), index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class CatalogModel(Base):
+    """A product you buy and resell (e.g. "RTX 3060 12GB"); `pattern` is a regex matched against ad titles."""
+    __tablename__ = "ft_catalog_models"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    category: Mapped[str] = mapped_column(String(60), default="Other")
+    pattern: Mapped[str] = mapped_column(String(500))
+    resale: Mapped[float | None] = mapped_column(Float, nullable=True)  # manual resale value, used until 3 of your own sales exist
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Lead(Base):
+    """A for-sale ad in the deal inbox. status: lead | negotiating | bought | skipped.
+    model_id None = needs review (never guessed)."""
+    __tablename__ = "ft_leads"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(500))
+    title_key: Mapped[str] = mapped_column(String(500), index=True)
+    price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    city: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    url_key: Mapped[str | None] = mapped_column(String(1000), nullable=True, index=True)
+    source: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="lead", index=True)
+    model_id: Mapped[int | None] = mapped_column(ForeignKey("ft_catalog_models.id", ondelete="SET NULL"), nullable=True, index=True)
+    model_locked: Mapped[bool] = mapped_column(Boolean, default=False)  # you picked the model; don't re-match
+    km: Mapped[float | None] = mapped_column(Float, nullable=True)  # round trip
+    resale_override: Mapped[float | None] = mapped_column(Float, nullable=True)
+    paid: Mapped[float | None] = mapped_column(Float, nullable=True)
+    item_id: Mapped[int | None] = mapped_column(ForeignKey("items.id", ondelete="SET NULL"), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)

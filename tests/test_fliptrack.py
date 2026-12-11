@@ -52,7 +52,7 @@ def main():
 
     # menu map: every page lands in one section; eBay/admin/account tabs follow their flags
     m = menu("/inventory/42/edit", admin=True, ebay=False, account=True)
-    assert [s["label"] for s in m["sections"]] == ["Dashboard", "Inventory", "Testing", "Sales", "Settings"], m["sections"]
+    assert [s["label"] for s in m["sections"]] == ["Dashboard", "Deal inbox", "Inventory", "Testing", "Sales", "Settings"], m["sections"]
     assert m["current"]["label"] == "Inventory" and [t["label"] for t in m["current"]["tabs"] if t["on"]] == ["Items"]
     assert [t["label"] for t in menu("/inventory/reconcile", True, False, True)["current"]["tabs"] if t["on"]] == ["Shelf count"]
     assert menu("/L/A1", True, False, True)["current"]["label"] == "Inventory"
@@ -96,7 +96,7 @@ def main():
             assert f"<span>{label}</span>" in side, label
         for old in ("Expense ledger", "Mileage", "Reconciliation sheet", "Bulk buys", "Error detection", "Income statement"):
             assert old not in side, old
-        assert 'class="ft-bottom"' in html and ">Stock<" in html and ">Deals<" not in html
+        assert 'class="ft-bottom"' in html and ">Stock<" in html and ">Deals<" in html
         assert "Profit this month" in html and "Stock aging" in html and "Recent sales" in html
         assert ">Full report<" in tabs(html)
         led = c.get("/ledger").text

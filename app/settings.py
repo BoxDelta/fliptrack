@@ -96,6 +96,15 @@ REGISTRY: dict[str, tuple] = {
     "FLIPTRACK_CATEGORIES": ("GPU, CPU, RAM, Storage, Motherboard, PSU, Case, Cooler, Monitor, Laptop, Whole PC, Peripherals, Other", "str", False, "fliptrack", "Item categories", "Comma-separated. Suggested in the item form's Category field (you can still type anything)."),
     "FLIPTRACK_SALE_PRESETS": ("Facebook Marketplace=0, Kijiji=0, Craigslist=0, Cash=0", "str", False, "fliptrack", "Sale presets", "Quick-fill buttons on Record a sale: Name=fee %, comma-separated. A preset sets the marketplace, fills fees from the price and zeroes shipping."),
     "FLIPTRACK_BENCH_TOKEN": ("", "str", True, "fliptrack", "Bench token", "Lets the fliptest bench script send test results (Testing → Bench setup makes one). Keep it private."),
+    "FLIPTRACK_DEAL_FLOOR": ("40", "float", False, "fliptrack", "Deals: profit floor ($)", "A deal must make at least this much (or the minimum ROI, whichever is higher)."),
+    "FLIPTRACK_DEAL_MIN_ROI": ("30", "float", False, "fliptrack", "Deals: minimum ROI (%)", "Profit as a % of what you pay."),
+    "FLIPTRACK_DEAL_FEE_PCT": ("0", "float", False, "fliptrack", "Deals: selling fees (%)", "Fees taken from the resale price (0 for cash sales on Marketplace or Kijiji)."),
+    "FLIPTRACK_DEAL_COST_KM": ("0.30", "float", False, "fliptrack", "Deals: driving cost ($/km)", "Fuel and wear per km driven."),
+    "FLIPTRACK_DEAL_HOURLY": ("20", "float", False, "fliptrack", "Deals: your time ($/hour)", "Counts testing, listing and driving time (driving at 50 km/h)."),
+    "FLIPTRACK_DEAL_HOURS": ("GPU=1, CPU=0.75, RAM=0.5, Storage=0.5, PSU=0.75, Whole PC=2.5, Other=1", "str", False, "fliptrack", "Deals: hours per item", "Category=hours to pick up, test, list and sell (not counting the drive). Other = everything else."),
+    "FLIPTRACK_DEAL_RISK": ("GPU=10, CPU=5, RAM=5, Storage=10, PSU=10, Whole PC=15, Other=10", "str", False, "fliptrack", "Deals: risk buffer (% of resale)", "Category=% set aside for duds, haggling and price drops."),
+    "FLIPTRACK_DEAL_TRAVEL": ("", "str", False, "fliptrack", "Deals: distance to cities (km)", "City=round-trip km, comma-separated, e.g. Toronto=30, Hamilton=120. Fills a lead's distance and helps spot its city."),
+    "FLIPTRACK_LEADS_TOKEN": ("", "str", True, "fliptrack", "Leads token", "Lets n8n or a script add leads to the deal inbox (Deals → Intake setup makes one). Keep it private."),
     "FLIPTRACK_HIDE_EBAY": ("true", "bool", False, "fliptrack", "Hide eBay features", "Hides eBay menu links and pages and stops scheduled eBay sync, relist and promote jobs. Nothing is deleted."),
 }
 

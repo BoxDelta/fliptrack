@@ -3,7 +3,6 @@ reachable as a tab inside one of them. Nothing is removed; turning the setting o
 flipdesk's original sidebar.
 
 Design-doc sidebar: Dashboard, Deal inbox, Inventory, Testing, Listings, Sales, Settings.
-Deal inbox has no pages yet (design-doc phase 4), so it's not shown.
 """
 from __future__ import annotations
 
@@ -15,6 +14,12 @@ SECTIONS: list[tuple[str, str, list[tuple[str, str, tuple[str, ...]]]]] = [
         ("Full report", "/reports/overview", ()),
         ("Income statement", "/reports/income", ()),
         ("Tax report", "/reports/tax", ()),
+    ]),
+    ("Deal inbox", "deal", [
+        ("Inbox", "/deals", ()),
+        ("Add lead", "/deals/new", ()),
+        ("Models", "/deals/models", ()),
+        ("Intake setup", "/settings/fliptrack/leads", ("admin",)),
     ]),
     ("Inventory", "stock", [
         ("Items", "/inventory", ()),

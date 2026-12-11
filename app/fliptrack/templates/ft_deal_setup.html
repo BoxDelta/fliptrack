@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_input with context %}
+{% block title %}Lead intake{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Lead intake</h1><div class="sub">Let n8n (or any script) add ads to the deal inbox. Leads are matched and scored as they arrive; duplicates (same link, or the same title within 30 days) are not added twice.</div></div>
+  <div class="row"><a class="btn" href="/deals">← Deal inbox</a></div></div>
+<div class="card">
+  <h2>Leads token</h2>
+  {% if token %}<p><code class="ft-token">{{ token }}</code></p>{% else %}<p class="muted">No token yet: the intake API is off.</p>{% endif %}
+  <form method="post" action="/settings/fliptrack/leads/token">{{ csrf_input() }}<button class="btn {{ 'primary' if not token }}" {% if token %}onclick="return confirm('Make a new token? The old one stops working.')"{% endif %}>{{ 'Make a new token' if token else 'Make a token' }}</button></form>
+</div>
+<div class="card">
+  <h2>API</h2>
+  <p><code>POST {{ base }}/api/leads</code> with <code>Authorization: Bearer &lt;token&gt;</code> and a JSON body. Fields: <code>title</code> (or <code>body</code>, the ad text), <code>price</code>, <code>city</code>, <code>url</code>, <code>source</code>, <code>km</code>, <code>notes</code>. Missing price and city are read from the title and ad text.</p>
+  <pre class="ft-pre">curl -s -X POST {{ base }}/api/leads \
+  -H "Authorization: Bearer {{ token or '&lt;token&gt;' }}" -H "Content-Type: application/json" \
+  -d '{"title": "EVGA RTX 3060 12GB", "price": 260, "city": "Hamilton", "url": "https://www.kijiji.ca/v-view-details.html?adId=123", "source": "Kijiji"}'</pre>
+  <p class="small muted">Send <code>{"leads": [ … ]}</code> for up to 200 at once. Each answer has the lead's <code>verdict</code> (buy, negotiate, skip, needs_value, review), <code>profit</code>, <code>offer</code>, <code>walk_away</code> and <code>confidence</code>, so an n8n flow can alert you only on good ones.</p>
+</div>
+{% endblock %}

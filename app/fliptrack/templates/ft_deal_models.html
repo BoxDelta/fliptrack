@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_input with context %}
+{% block title %}Models{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Models</h1><div class="sub">What the deal inbox recognises. Each pattern is a regular expression matched against ad titles (case ignored). Resale comes from your own sales of the model; the manual value is used until there are {{ good }}.</div></div>
+  <div class="row"><a class="btn" href="/deals">← Deal inbox</a></div></div>
+<div class="grid g2">
+<form method="get" action="/deals/models" class="card">
+  <h2>Try a title</h2>
+  <div class="row"><input type="text" name="test" value="{{ test }}" placeholder="e.g. MSI RTX 3060 Ti Gaming X" style="flex:1;min-width:200px"><button class="btn">Match</button></div>
+  {% if tested %}<p>{% if tested.model %}<span class="pos">✓</span> {{ tested.model.name }}{% else %}<span class="neg">✗</span> {{ tested.reason }}{% endif %}</p>{% endif %}
+</form>
+<form method="post" action="/deals/models" class="card stack">{{ csrf_input() }}
+  <h2>Add a model</h2>
+  <div class="fields">
+    <div class="field"><label>Name</label><input type="text" name="name" required placeholder="RX 6650 XT"></div>
+    <div class="field"><label>Category</label><input type="text" name="category" list="ft-cats" value="GPU"></div>
+  </div>
+  <div class="fields">
+    <div class="field"><label>Pattern</label><input type="text" name="pattern" required class="mono" placeholder="\b6650\s*-?xt\b"></div>
+    <div class="field"><label>Manual resale ($)</label><input type="number" name="resale" step="any" min="0" inputmode="decimal"></div>
+  </div>
+  <div class="row"><button class="btn primary">Add</button></div>
+</form>
+</div>
+<div class="card" style="padding:0">
+<div class="ft-models">
+  <div class="ft-model-row ft-model-headrow small muted"><span>Model · category</span><span class="ft-wide">Pattern</span><span>Your sales</span><span>Manual resale</span><span></span></div>
+  {% for r in rows %}{% set m = r.m %}
+      <form method="post" action="/deals/models/{{ m.id }}" class="ft-model-row {{ 'ft-off' if not m.active }}" id="m{{ m.id }}">{{ csrf_input() }}
+        <span class="ft-mnamecat"><input type="text" name="name" value="{{ m.name }}" aria-label="Name" class="ft-mname"> <input type="text" name="category" value="{{ m.category }}" list="ft-cats" aria-label="Category" class="ft-mcat"></span>
+        <input type="text" name="pattern" value="{{ m.pattern }}" aria-label="Pattern" class="mono ft-wide ft-mpat {{ 'neg' if r.bad }}" title="{{ r.bad }}">
+        <span class="small">{% if r.sold %}{{ r.sold|length }} · median {{ (r.sold|sort)[(r.sold|length) // 2]|money }}{% else %}<span class="muted">none</span>{% endif %}{% if r.sold|length < good %} <span class="ft-low" title="fewer than {{ good }} sales">low</span>{% endif %}</span>
+        <input type="number" name="resale" step="any" min="0" inputmode="decimal" value="{{ '%g'|format(m.resale) if m.resale is not none }}" aria-label="Manual resale" class="ft-mres">
+        <span class="row"><select name="active" aria-label="Active"><option value="1">On</option><option value="0" {{ 'selected' if not m.active }}>Off</option></select>
+          <button class="btn sm">Save</button><button class="btn sm" name="delete" value="1" onclick="return confirm('Delete {{ m.name }}? Its leads go back to matching.')">Delete</button></span>
+      </form>
+  {% endfor %}
+</div>
+</div>
+<datalist id="ft-cats">{% for c in categories %}<option value="{{ c }}">{% endfor %}</datalist>
+{% endblock %}
