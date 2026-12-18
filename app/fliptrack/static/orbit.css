@@ -1,0 +1,183 @@
+/* Desktop UI (FLIPTRACK_UI=orbit), loaded after app.css and fliptrack.css. Black, flat, thin rules,
+   mint accent, mono numerals, 3px corners. Restyles flipdesk's variables and controls so every page
+   fits the frame. Fonts: fonts/ORBIT-FONTS.txt (SIL OFL). */
+@font-face{font-family:'Orbit UI';src:url(fonts/OrbitUI.woff) format('woff');font-weight:100 900;font-display:block}
+@font-face{font-family:'Orbit Mono';src:url(fonts/OrbitMono.woff) format('woff');font-weight:400;font-display:block}
+
+:root{
+  color-scheme:dark;
+  --ui:'Orbit UI',system-ui,sans-serif;
+  --mono:'Orbit Mono',ui-monospace,monospace;
+  --bg:#000;--panel:rgba(12,12,12,.86);--panel2:#141514;--solid:#0c0c0c;--ink:#e9e9e5;--muted:#9c9c99;--line:#303030;--rule:#222;
+  --accent:#c0d7cf;--accent-ink:#14211b;--accent-soft:#17201c;--warn:#d6c18a;--warn-soft:#231f13;
+  --bad:#e2a293;--bad-soft:#261815;--info:#a9bfd6;--info-soft:#141b23;--side:#000;--side-ink:#9c9c99;
+  --age2:#8aa69d;--age3:#b7a779;--profit:#c0d7cf;--radius:3px;--shadow:none;
+}
+/* The background sits on html so the starfield canvas shows between it and the page. */
+html.orbit{min-height:100%;background:radial-gradient(ellipse at 60% 20%,#151515 0%,#080808 42%,#000 76%) fixed,#000}
+.orbit body{background:transparent;font:14px/1.45 var(--ui);min-height:100vh}
+#sky{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+
+h1,h2,h3{font-family:var(--mono);font-weight:600;letter-spacing:-.02em;line-height:1.25}
+h1{font-size:26px;margin:0}h2{font-size:16px}
+h3{font-size:14px;text-transform:none;color:var(--ink)}
+a{color:var(--accent)}a:hover{color:#fff}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mono,code,.ot-num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.ot-kicker{font-size:12px;color:var(--muted)}
+
+/* ---------- frame ---------- */
+.side{background:rgba(0,0,0,.5);border-right:1px solid #242424;display:flex;flex-direction:column}
+.brand{font:600 17px/1.3 var(--mono);color:var(--ink);gap:9px}
+a.brand:hover{text-decoration:none;color:var(--ink)}
+.ot-mark{flex:none;fill:none;stroke:var(--accent);stroke-width:1.6}
+.side .brand{padding:0 4px 20px}
+.side nav{flex:1;display:flex;flex-direction:column;gap:3px}
+.side nav a{justify-content:flex-start;gap:10px;min-height:40px;margin:0;padding:0 10px;border-radius:3px;border-left:2px solid transparent;font-size:13px;color:var(--muted)}
+.side nav a:hover{background:#121312;color:var(--ink)}
+.side nav a.on{background:#181818;color:var(--ink);border-left-color:var(--accent)}
+.ot-count{margin-left:auto;font:11px var(--mono);color:var(--accent)}
+.ot-who{margin-left:auto;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ot-gap{flex:1;min-height:16px}
+@media(min-width:761px){.side{width:152px;padding:18px 11px}}
+.main{padding:24px 28px 40px}
+.ot-narrow{max-width:900px;margin:0 auto}
+.ot-legal{margin-top:40px}
+
+.topbar{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:18px}
+.sub{font-size:12px}
+.topbar>div:first-child{flex:1 1 320px;min-width:0}
+.ot-sections{display:flex;flex-wrap:wrap;gap:4px;margin:-8px 0 16px}
+.ot-sections a{padding:5px 10px;border:1px solid transparent;border-radius:3px;color:var(--muted);font-size:13px;white-space:nowrap}
+.ot-sections a:hover{color:var(--ink);text-decoration:none}
+.ot-sections a.on{border-color:var(--line);background:#181818;color:var(--ink);font-weight:600}
+
+/* ---------- flipdesk's controls ---------- */
+.card,.tbl,.step{border-radius:4px;border-color:var(--line);background:var(--panel);box-shadow:none}
+.tbl .card{border:0}
+.kpi .l{text-transform:none;letter-spacing:0}
+.kpi .v{font-family:var(--mono);font-weight:400}
+th{background:var(--solid);text-transform:none;letter-spacing:0;font-weight:400}
+th,td{border-bottom-color:var(--rule)}
+tr:hover td{background:#121212}
+td.r{font-family:var(--mono)}
+.btn{justify-content:center;min-height:40px;padding:7px 15px;border-color:#444;border-radius:3px;background:transparent;color:var(--ink);font-size:13px}
+.btn:hover{background:#161815;border-color:#7b8379;color:var(--ink)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{background:#d5e6df;border-color:#d5e6df;color:var(--accent-ink)}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn.sm{min-height:30px;padding:3px 10px;font-size:12px}
+.btn:disabled{opacity:.42;cursor:default}
+input[type=text],input[type=number],input[type=date],input[type=password],input[type=email],input[type=url],input[type=search],select,textarea{border-radius:3px;border-color:#3a3a3a;background:#0b0b0b;min-height:36px}
+.check input,input[type=checkbox],input[type=radio]{accent-color:var(--accent)}
+.tabs{border-bottom-color:var(--line)}
+.tabs a{font-weight:400;font-size:13px}.tabs a.on{font-weight:400}
+.flash,.note{border-radius:3px;border-left:2px solid var(--accent)}
+.flash.err,.note.bad{border-left-color:var(--bad)}
+.note{border-left-color:var(--info)}.note.warn{border-left-color:var(--warn)}
+.badge,.pill,.ft-stage,.ft-verdict{border-radius:3px}
+.badge{font-family:var(--mono);font-weight:400}
+.thumb,.ta-opt,.ta-opt img,.ta-noimg,.ft-run,.ft-pre,.ft-label-prev{border-radius:3px}
+.ta-list,details.ta-pop[open]>.ta-panel,.install-hint{background:var(--solid);border-radius:4px}
+.ta-panel,.ta-list,.ta-form{font-family:var(--ui)}
+.bar,.bar i{border-radius:0}
+.step:before,.timeline li:before{border-radius:3px}
+.login .brand{color:var(--ink)}
+.empty{border-top:1px solid var(--rule)}
+.tbl .empty{border:0}
+/* Hidden eBay pages aren't advertised by flipdesk's own links either. */
+body.no-ebay .main a[href="/automations"],body.no-ebay .main a[href^="/settings/ebay"],body.no-ebay .main a[href^="/listings"]{display:none}
+
+/* ---------- Home ---------- */
+.ot-hero{display:flex;gap:30px;align-items:center;flex-wrap:wrap;padding-bottom:18px;margin-bottom:18px;border-bottom:1px solid var(--line)}
+.ot-profit{flex:1 1 300px;min-width:0}
+.ot-big{font:400 68px/1.15 var(--mono);letter-spacing:-.02em}
+.ot-big small{font-size:36px;color:var(--muted)}
+.ot-actions{margin-top:18px;gap:8px}
+.ot-age{display:flex;align-items:center;gap:30px}
+.ot-ring-n{fill:var(--ink);font:34px var(--mono)}
+.ot-ring-l{fill:var(--muted);font:11px var(--ui)}
+.ot-legend{display:flex;flex-direction:column;gap:8px;font-size:12px;color:var(--muted)}
+.ot-legend div{display:flex;gap:9px;align-items:center;white-space:nowrap}
+.ot-legend i{width:8px;height:8px;background:var(--accent)}
+.ot-legend i.ot-age2{background:var(--age2)}.ot-legend i.ot-age3{background:var(--age3)}.ot-legend i.ot-age4{background:var(--bad)}
+.ot-legend span{width:66px}
+.ot-legend b{font:400 12px var(--mono);color:var(--ink)}
+.ot-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.ot-cols section{border-top:1px solid var(--line);padding-top:14px;min-width:0}
+.ot-colhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.ot-colhead h2{margin:0}.ot-colhead a{font-size:12px}
+.ot-line{display:flex;gap:6px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--rule);color:var(--ink)}
+.ot-line:hover{text-decoration:none;background:#101010}
+.ot-line .ot-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ot-line .muted{white-space:nowrap}
+.ot-line b{margin-left:auto;padding-left:6px;font:400 13px var(--mono);white-space:nowrap}
+.ot-none{color:var(--muted);font-size:13px}
+@media(max-width:1000px){.ot-cols{grid-template-columns:1fr}}
+
+/* ---------- Deals ---------- */
+.ot-dealtabs{margin-bottom:18px}
+.ot-dealtabs a{padding:10px 12px}
+.ot-dealtabs .ot-num{color:var(--muted)}
+.ot-deals{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:22px;align-items:start;margin-bottom:16px}
+.ot-lead{display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:12px;align-items:center;padding:13px 10px;border-bottom:1px solid var(--rule);color:var(--ink)}
+.ot-lead:hover{text-decoration:none;background:#101010;color:var(--ink)}
+.ot-lead.on{background:#151515;box-shadow:inset 2px 0 0 var(--accent)}
+.ot-verdict{font:12px var(--mono);text-transform:uppercase;text-align:center;padding:3px 0;border:1px solid currentColor;border-radius:3px;color:var(--muted);white-space:nowrap}
+.ot-verdict.buy,.ot-verdict.bought,.v-buy{color:var(--accent)}
+.ot-verdict.negotiate,.v-negotiate{color:var(--warn)}
+.ot-verdict.needs_value,.ot-verdict.review{color:var(--warn)}
+.v-skip,.v-needs_value{color:var(--muted)}
+.ot-lead-main{display:flex;flex-direction:column;min-width:0}
+.ot-title{font-weight:600;overflow-wrap:anywhere}
+.ot-meta{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.ot-meta em{font-style:normal;color:var(--warn)}
+.ot-lead-num{display:flex;flex-direction:column;align-items:flex-end;font-family:var(--mono);min-width:64px}
+.ot-lead-num b{font-weight:400}.ot-lead-num small{font-size:11px;color:var(--muted)}
+.ot-panel{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--line);border-radius:4px;background:var(--panel);padding:17px}
+.ot-panel h2{margin:4px 0;overflow-wrap:anywhere}.ot-panel h2 a{color:var(--ink)}
+.ot-offer{display:flex;gap:26px;margin-top:12px;padding-bottom:12px;border-bottom:1px solid var(--rule)}
+.ot-offer span{display:block;font-size:11px;color:var(--muted)}
+.ot-offer b{font:400 28px var(--mono)}
+.ot-break{margin:0 0 10px}
+.ot-break div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.ot-break dt span{color:var(--muted)}
+.ot-break dd{margin:0;font:13px var(--mono);white-space:nowrap}
+.ot-break .sum{font-weight:600;border-bottom:0}
+.ot-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ot-acts form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0}
+#ot-buy{margin:0 0 8px}
+.ot-paid{display:flex;align-items:center;gap:8px;margin:0}
+.ot-paid input{width:7em}
+@media(max-width:1000px){
+  .ot-deals{grid-template-columns:minmax(0,1fr)}
+  .ot-panel{position:static;max-height:none}
+  .ot-deals.picked .ot-panel{order:-1}
+}
+
+/* ---------- narrow window / phone ---------- */
+@media(max-width:760px){
+  .mtop{background:#000;border-bottom:1px solid #242424}
+  .side{background:#050505}
+  .main{padding:14px 14px 40px}
+  h1{font-size:22px}
+  .ot-sections{flex-wrap:nowrap;overflow-x:auto;margin:-2px 0 12px}
+  .ot-big{font-size:52px}.ot-big small{font-size:28px}
+  .ot-age{gap:16px;flex-wrap:wrap}
+  .ot-age svg{width:150px;height:150px}
+  .ot-dealtabs{flex-wrap:nowrap;overflow-x:auto}.ot-dealtabs a{white-space:nowrap;padding:10px 9px}
+  .ot-lead{grid-template-columns:64px minmax(0,1fr) auto;gap:9px;padding:11px 4px}
+  body:has(.ft-bottom) .main{padding-bottom:calc(env(safe-area-inset-bottom) + 76px)}
+  .ft-bottom{background:#050505}
+  .ft-bottom a,.ft-bottom button{justify-content:center;min-height:56px;padding:0;color:var(--muted);font-size:12px}
+  .ft-bottom .on{color:var(--accent);box-shadow:inset 0 2px 0 var(--accent)}
+}
+
+@media print{
+  :root{color-scheme:light;--bg:#fff;--panel:#fff;--panel2:#f2f2f2;--solid:#fff;--ink:#000;--muted:#555;--line:#ccc;--rule:#ddd;--accent:#1d5c41;--accent-ink:#fff;--bad:#8c1d18}
+  html.orbit{background:#fff}
+  #sky,.side,.mtop,.ft-bottom,.ot-sections{display:none!important}
+}
+
+/* Sign-in and setup pages carry the rail's hexagon mark, not the web version's logo. */
+.login .brand .dot{width:22px;height:22px;border-radius:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' fill='none' stroke='%23c0d7cf' stroke-width='1.6'%3E%3Cpath d='M11 2l8 5v8l-8 5-8-5V7z'/%3E%3Cpath d='M7 10l4-3 4 3M15 13l-4 3-4-3'/%3E%3C/svg%3E") center/contain no-repeat}

@@ -80,7 +80,7 @@ check "env file contents" test "$(cat "$ENV_FILE")" = "$(printf 'FLIPTRACK_HOST=
 for line in "WorkingDirectory=$SHARE/app" "Environment=\"DATA_DIR=$SHARE/data\"" \
   "Environment=\"CONFIG_DIR=$SHARE/config\"" "EnvironmentFile=$ENV_FILE" \
   "ExecStart=\"$SHARE/venv/bin/uvicorn\" app.main:app --host \${FLIPTRACK_HOST} --port \${FLIPTRACK_PORT} --workers 1" \
-  "Restart=on-failure" "WantedBy=default.target"; do
+  "Environment=FLIPTRACK_UI=orbit" "Restart=on-failure" "WantedBy=default.target"; do
   check "unit has: ${line%%=*}" grep -qxF -- "$line" "$UNIT"
 done
 check "launcher parses" bash -n "$LAUNCHER"

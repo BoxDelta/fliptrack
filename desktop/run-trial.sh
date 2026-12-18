@@ -34,7 +34,7 @@ cargo build --manifest-path "$DESKTOP/src-tauri/Cargo.toml" --target-dir "$DESKT
 # Nothing inherited may point the server at other data or switch sign-in off.
 unset DATABASE_URL DB_TYPE SQLITE_PATH SECRET_KEY FLIPTRACK_PROBE
 export DATA_DIR=$DEV/data CONFIG_DIR=$DEV/config AUTH_MODE=local
-export TZ=${TZ:-America/New_York} PYTHONDONTWRITEBYTECODE=1
+export TZ=${TZ:-America/New_York} PYTHONDONTWRITEBYTECODE=1 FLIPTRACK_UI=orbit
 [ "$PROBE" = 1 ] && export AUTH_MODE=none
 
 SERVER=

@@ -17,6 +17,10 @@ another folder:
 
     env FLIPTRACK_SOURCE=/path/to/fliptrack desktop/install.sh
 
+The desktop app has its own look (left rail, Home and Deals screens, starfield). The service and
+`run-trial.sh` turn it on with `FLIPTRACK_UI=orbit`; the Docker web version doesn't set it and is
+unchanged. The starfield can be switched off under Settings.
+
 ## Uninstall
 
     desktop/uninstall.sh

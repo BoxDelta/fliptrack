@@ -170,6 +170,7 @@ WorkingDirectory=$SHARE/app
 Environment="DATA_DIR=$SHARE/data"
 Environment="CONFIG_DIR=$SHARE/config"
 Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+Environment=FLIPTRACK_UI=orbit
 EnvironmentFile=$ENV_FILE
 ExecStart="$SHARE/venv/bin/uvicorn" app.main:app --host \${FLIPTRACK_HOST} --port \${FLIPTRACK_PORT} --workers 1
 Restart=on-failure

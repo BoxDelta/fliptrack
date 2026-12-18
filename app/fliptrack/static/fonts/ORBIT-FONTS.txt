@@ -1,0 +1,2 @@
+OrbitUI.woff and OrbitMono.woff are subsets of Adwaita Sans and Adwaita Mono (based on Inter and Iosevka),
+distributed under the SIL Open Font License 1.1.

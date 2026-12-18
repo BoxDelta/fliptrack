@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" class="orbit">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{% block title %}{{ APP_NAME }}{% endblock %} · {{ APP_NAME }}</title>
+<meta name="csrf-token" content="{{ csrf }}">
+<meta name="color-scheme" content="dark">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#000000">
+<meta name="application-name" content="{{ APP_NAME }}">
+<link rel="icon" href="/ft-static/logo.svg" type="image/svg+xml">
+<link rel="icon" href="/ft-static/icons/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/ft-static/icons/icon-180.png">
+<link rel="stylesheet" href="/static/app.css?v={{ V }}">
+<link rel="stylesheet" href="/ft-static/fliptrack.css?v={{ V }}">
+<link rel="stylesheet" href="/ft-static/orbit.css?v={{ V }}">
+<script src="/static/chart.umd.min.js?v={{ V }}" defer></script>
+<script src="/static/app.js?v={{ V }}" defer></script>
+{% if ft.stars %}<script src="/ft-static/sky.js?v={{ V }}" defer></script>{% endif %}
+</head>
+<body{% if ft.hide_ebay %} class="no-ebay"{% endif %}>
+{% macro mark() %}<svg class="ot-mark" aria-hidden="true" width="22" height="22" viewBox="0 0 22 22"><path d="M11 2l8 5v8l-8 5-8-5V7z"/><path d="M7 10l4-3 4 3M15 13l-4 3-4-3"/></svg>{% endmacro %}
+{% if user and enrolling %}
+<main class="main ot-narrow">{% for kind, msg in flashes %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}{{ self.content() }}</main>
+{% elif user %}
+{% set m = ft.rail(path, admin, auth_mode, unread) %}
+<div class="layout">
+  <header class="mtop">
+    <a href="/" class="brand">{{ mark() }}{{ APP_NAME|lower }}</a>
+    <span class="spacer"></span>
+    {% if unread %}<a href="/notifications" class="badge" aria-label="{{ unread }} unread alerts">{{ unread }}</a>{% endif %}
+  </header>
+  <div class="scrim" data-nav-toggle></div>
+  <aside class="side">
+    <a href="/" class="brand">{{ mark() }}{{ APP_NAME|lower }}</a>
+    <nav aria-label="Sections">
+      {% for place in ('top', 'bottom') %}
+      {% if place == 'bottom' %}<span class="ot-gap"></span>{% endif %}
+      {% for s in m.sections if s.place == place %}
+      <a href="{{ s.href }}" class="{{ 'on' if s.on }}"{% if s.on %} aria-current="true"{% endif %}><span>{{ s.label }}</span>{% if s.badge %}<span class="ot-count">{{ s.badge }}</span>{% endif %}</a>
+      {% endfor %}
+      {% endfor %}
+      {% if auth_mode != 'none' %}<a href="/logout"><span>Sign out</span><span class="ot-who">{{ user }}</span></a>{% endif %}
+    </nav>
+  </aside>
+  <main class="main">
+    {% block tabs %}{% if m.current and m.current.tabs %}
+    <nav class="ot-sections" aria-label="{{ m.current.label }}">
+      {% for t in m.current.tabs %}<a href="{{ t.href }}" class="{{ 'on' if t.on }}">{{ t.label }}</a>{% endfor %}
+    </nav>
+    {% endif %}{% endblock %}
+    {% for kind, msg in flashes %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}
+    {% block content %}{% endblock %}
+    {% if not ft.hide_ebay %}<p class="muted small ot-legal">This application uses the eBay API but is not endorsed or certified by eBay, Inc.</p>{% endif %}
+  </main>
+  {% set cur = m.current.key if m.current else '' %}
+  <nav class="ft-bottom" aria-label="Main">
+    <a href="/deals" class="{{ 'on' if cur == 'deals' }}">Deals</a>
+    <a href="/inventory" class="{{ 'on' if cur == 'stock' }}">Stock</a>
+    <a href="/scan" class="{{ 'on' if cur == 'scan' }}">Scan</a>
+    <a href="/sales" class="{{ 'on' if cur == 'sales' }}">Sales</a>
+    <button type="button" data-nav-toggle class="{{ 'on' if cur in ('home', 'bench', 'books', 'alerts', 'settings') }}">More</button>
+  </nav>
+</div>
+{% else %}
+<main>{% for kind, msg in flashes %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}{% block bare %}{% endblock %}</main>
+{% endif %}
+{% block scripts %}{% endblock %}
+</body>
+</html>
