@@ -458,6 +458,8 @@ def check_web():
             r = c.get(p)
             assert r.status_code == 200, (p, r.status_code)
             assert not any(a in r.text for a in ASSETS) and 'class="orbit"' not in r.text and "ot-" not in r.text, p
+        # the Lots "Items" column shows a number (r.items printed the dict method)
+        assert "built-in method" not in c.get("/bulk-buys").text
         html = c.get("/settings/fliptrack").text
         assert "FLIPTRACK_STARS" not in html and "FLIPTRACK_THEME" in html and "FLIPTRACK_SIMPLE_NAV" in html
         assert "Theme and which flipdesk features are shown." in html

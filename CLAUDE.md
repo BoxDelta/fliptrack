@@ -43,6 +43,7 @@ Most wiring happens in `app/fliptrack/hooks.py` `install(app)` (template loader,
 - `app/fliptrack/hooks.py` also adds `/ft-https/` to `web.PUBLIC_PATHS` (the CA certificate a phone downloads before signing in).
 - `docker-compose.yml` — the upstream placeholder `PUBLIC_URL: https://flip.example.com` is commented out (it made label QR codes point there).
 - `app/db.py` `init_db()` — imports `app.fliptrack.models` so FlipTrack tables (`ft_*`) are created.
+- `app/templates/bulk_buys.html` — `r['items']` in the Items column (`r.items` printed the dict method; upstream bug).
 - `app/templates/item_form.html` — `list="ft-categories"` on Category; `{% include "ft_item_fields.html" %}` (category datalist, serial field); `{% if ft.hide_ebay %}{% include "ft_item_auto_hidden.html" %}{% else %}` around the eBay automation card (hidden inputs keep the flags).
 - `app/templates/item_detail.html` — `{% include "ft_item_sub.html" %}` in the subtitle (category, serial).
 - `app/templates/sale_form.html` — `{% include "ft_sale_presets.html" %}` (quick-fill buttons) at the top of the form.
