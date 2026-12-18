@@ -212,6 +212,9 @@ def allowed(path: str, miss: tuple, html: str) -> bool:
     if path.startswith("/locations") and 'class="pick"' not in html and \
             miss in (("hook", SELECT_ALL), ("field", ("get", "/locations/labels"), ("", "checkbox", "", ()))):
         return True
+    # Intake setup: the desktop feed is its own timer, so there is no n8n workflow to download.
+    if path == "/settings/fliptrack/leads" and miss == ("link", ("/settings/fliptrack/leads/n8n-workflow.json", "")):
+        return True
     # Item page: "change" opened the shelf form with an inline onclick; the page's own script now does it
     # from the #setloc link (which is still there and still checked).
     if re.fullmatch(r"/inventory/\d+", path) and miss == ("hook", ("onclick", "document.getElementById('setloc').open=true")):

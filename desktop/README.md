@@ -1,8 +1,25 @@
-# FlipTrack desktop (preview)
+# FlipTrack desktop
 
-A Tauri window around the unchanged web app, with the server running as a systemd user service.
-The preview listens on `127.0.0.1:8093` with its own copy of the data. The Docker FlipTrack
-and its menu entry are not touched.
+A Tauri window around the web app, with the server running as a systemd user service. Since the switch-over
+(2026-12-18) it is the live FlipTrack: http on port 8092, https on 8443 (for the phone camera), set in
+`~/.config/fliptrack/env` (`FLIPTRACK_HOST`, `FLIPTRACK_PORT`, `FLIPTRACK_HTTPS_PORT`). The Docker FlipTrack is
+kept, stopped, as a fallback. A new install without that env file still starts on `127.0.0.1:8093`.
+
+With ufw on, phones need both ports allowed from your network:
+
+    sudo ufw allow from 192.168.1.0/24 to any port 8092 proto tcp
+    sudo ufw allow from 192.168.1.0/24 to any port 8443 proto tcp
+
+### Going back to Docker
+
+Never run both: each would have its own data.
+
+    systemctl --user disable --now fliptrack
+    cd ~/Projects/fliptrack
+    docker compose up -d
+
+Docker still has the data as it was at the switch. Anything entered in the app after that is in
+`~/.local/share/fliptrack/data` and has to be copied back first (Settings, Data & backup: full export, then restore).
 
 Commands below work in fish, from the repository root.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install or update FlipTrack (preview) for the current user. No sudo; safe to re-run.
+# Install or update FlipTrack for the current user. No sudo; safe to re-run.
 # Data, config and the env file are only created when missing, never overwritten.
 #   FLIPTRACK_SOURCE=DIR     where the first copy of data/ and config/ comes from
 #   FLIPTRACK_NO_SYSTEMD=1   write the unit but never call systemctl (for tests)
@@ -96,7 +96,7 @@ set -uo pipefail
 
 fail() {
   echo "$1" >&2
-  notify-send -a "FlipTrack (preview)" -i fliptrack-desktop -u critical "FlipTrack didn't start" \
+  notify-send -a FlipTrack -i fliptrack-desktop -u critical "FlipTrack didn't start" \
     "$1
 For details run: journalctl --user -u fliptrack" 2>/dev/null || true
   exit 1
@@ -145,7 +145,7 @@ fi
 cat >"$ENTRY" <<ENTRY_END
 [Desktop Entry]
 Type=Application
-Name=FlipTrack (preview)
+Name=FlipTrack
 GenericName=Resale tracker
 Comment=Track inventory, deals and sales
 Exec="$LAUNCHER"
@@ -172,7 +172,7 @@ Environment="CONFIG_DIR=$SHARE/config"
 Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 Environment=FLIPTRACK_UI=orbit
 EnvironmentFile=$ENV_FILE
-ExecStart="$SHARE/venv/bin/uvicorn" app.main:app --host \${FLIPTRACK_HOST} --port \${FLIPTRACK_PORT} --workers 1
+ExecStart="$SHARE/venv/bin/python" -m app.fliptrack.serve
 Restart=on-failure
 RestartSec=3
 UMask=0077
@@ -198,4 +198,4 @@ else
   systemctl --user is-active --quiet fliptrack.service ||
     die "the service is not running; see: journalctl --user -u fliptrack"
 fi
-echo "Installed. Open \"FlipTrack (preview)\" from the app menu."
+echo "Installed. Open \"FlipTrack\" from the app menu."

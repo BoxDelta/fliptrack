@@ -25,7 +25,7 @@ trap 'exit 130' INT TERM HUP
 export HOME=$T/home XDG_DATA_HOME=$T/home/.local/share XDG_CONFIG_HOME=$T/home/.config
 export XDG_CACHE_HOME=$T/home/.cache XDG_STATE_HOME=$T/home/.local/state
 export FLIPTRACK_NO_SYSTEMD=1 FLIPTRACK_SOURCE=$T/source
-unset FLIPTRACK_HOST FLIPTRACK_PORT
+unset FLIPTRACK_HOST FLIPTRACK_PORT FLIPTRACK_HTTPS_PORT FLIPTRACK_LAN_IP
 
 pass() { echo "ok   $*"; }
 bad() { echo "FAIL $*" >&2; exit 1; }
@@ -79,12 +79,12 @@ ZONE=$(timedatectl show -p Timezone --value)
 check "env file contents" test "$(cat "$ENV_FILE")" = "$(printf 'FLIPTRACK_HOST=127.0.0.1\nFLIPTRACK_PORT=8093\nTZ=%s' "$ZONE")"
 for line in "WorkingDirectory=$SHARE/app" "Environment=\"DATA_DIR=$SHARE/data\"" \
   "Environment=\"CONFIG_DIR=$SHARE/config\"" "EnvironmentFile=$ENV_FILE" \
-  "ExecStart=\"$SHARE/venv/bin/uvicorn\" app.main:app --host \${FLIPTRACK_HOST} --port \${FLIPTRACK_PORT} --workers 1" \
+  "ExecStart=\"$SHARE/venv/bin/python\" -m app.fliptrack.serve" \
   "Environment=FLIPTRACK_UI=orbit" "Restart=on-failure" "WantedBy=default.target"; do
   check "unit has: ${line%%=*}" grep -qxF -- "$line" "$UNIT"
 done
 check "launcher parses" bash -n "$LAUNCHER"
-check "menu entry name" grep -qx 'Name=FlipTrack (preview)' "$ENTRY"
+check "menu entry name" grep -qx 'Name=FlipTrack' "$ENTRY"
 check "menu entry class" grep -qx 'StartupWMClass=fliptrack-desktop' "$ENTRY"
 if command -v desktop-file-validate >/dev/null; then
   check "menu entry validates" desktop-file-validate "$ENTRY"
@@ -115,6 +115,34 @@ done
 HEALTH=$(curl -fsS "http://127.0.0.1:$PORT/health") || { cat "$T/server.log" >&2; bad "/health"; }
 pass "/health $HEALTH"
 check "static files served" curl -fsS -o /dev/null "http://127.0.0.1:$PORT/ft-static/icons/icon-192.png"
+
+echo "--- https, on a second port of the same server"
+stop_server
+HTTPS_PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+(
+  cd "$SHARE/app"
+  exec env DATA_DIR="$SHARE/data" CONFIG_DIR="$SHARE/config" PYTHONDONTWRITEBYTECODE=1 FLIPTRACK_LAN_IP=127.0.0.1 \
+    FLIPTRACK_PORT="$PORT" FLIPTRACK_HTTPS_PORT="$HTTPS_PORT" "$SHARE/venv/bin/python" -m app.fliptrack.serve
+) >"$T/https.log" 2>&1 &
+SERVER=$!
+CA=$SHARE/config/https/data/caddy/pki/authorities/local/root.crt
+for _ in $(seq 100); do
+  [ -f "$CA" ] && curl -fsS --cacert "$CA" -o /dev/null "https://127.0.0.1:$HTTPS_PORT/health" 2>/dev/null && break
+  sleep 0.2
+done
+check "https answers with a certificate the CA signed" curl -fsS --cacert "$CA" -o /dev/null "https://127.0.0.1:$HTTPS_PORT/health"
+check "http still answers" curl -fsS -o /dev/null "http://127.0.0.1:$PORT/health"
+check "phone gets the CA over http" test "$(curl -fsS "http://127.0.0.1:$PORT/ft-https/fliptrack-ca.crt")" = "$(cat "$CA")"
+check "private keys are private" test "$(stat -c %a "$SHARE/config/https/ca.key" "$SHARE/config/https/server.key" | tr '\n' ' ')" = "600 600 "
+check "the app started once" test "$(grep -c 'Application startup complete' "$T/https.log")" = 1
+stop_server
+(
+  cd "$SHARE/app"
+  exec env DATA_DIR="$SHARE/data" CONFIG_DIR="$SHARE/config" PYTHONDONTWRITEBYTECODE=1 \
+    FLIPTRACK_PORT="$PORT" "$SHARE/venv/bin/python" -m app.fliptrack.serve
+) >"$T/server.log" 2>&1 &
+SERVER=$!
+for _ in $(seq 100); do curl -fsS -o /dev/null "http://127.0.0.1:$PORT/health" 2>/dev/null && break; sleep 0.2; done
 
 echo "--- launcher (app window replaced by a stand-in)"
 cp "$SHARE/bin/fliptrack-desktop" "$T/window.real"
