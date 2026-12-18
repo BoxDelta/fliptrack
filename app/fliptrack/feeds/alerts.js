@@ -9,12 +9,12 @@
 //
 // Plain JavaScript with no imports, so the n8n Code node can run this file as-is
 // (app/fliptrack/feeds/build_workflow.py pastes it into the workflow).
-'use strict';
 
 const AD_URL = [
   { source: 'Kijiji', re: /^https?:\/\/(?:www\.)?kijiji\.ca\/v-[^?#]*?\/\d{6,}(?=[/?#]|$)/i },
   { source: 'Kijiji', re: /^https?:\/\/(?:www\.)?kijiji\.ca\/v-view-details\.html\?(?:[^#]*&)?adId=(\d+)/i, id: true },
   { source: 'Craigslist', re: /^https?:\/\/[a-z0-9-]+\.craigslist\.org\/(?:[a-z0-9_-]+\/)*\d{6,}\.html/i },
+  { source: 'Craigslist', re: /^https?:\/\/www\.craigslist\.org\/view\/d\/[a-z0-9-]+\/[A-Za-z0-9]{10,}(?=[/?#]|$)/i },
 ];
 const GENERIC = /^(?:view|view ad|see ad|view listing|see listing|open|details|more|more details|read more|image|photo|\d+ photos?|new|featured|top ad)$/i;
 const PRICE = /(?:\$\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?|(\d{1,3}(?:[ ,]\d{3})+|\d+)(?:[.,](\d{2}))?\s*\$)/;
@@ -88,7 +88,7 @@ function craigslistCity(url, lines) {
     if (m) return titleCase(m[1].trim().toLowerCase());
   }
   const sub = url.match(/^https?:\/\/([a-z0-9-]+)\.craigslist\.org/i);
-  return sub ? titleCase(sub[1].toLowerCase()) : null;
+  return sub && sub[1].toLowerCase() !== 'www' ? titleCase(sub[1].toLowerCase()) : null;
 }
 
 function pickTitle(texts, lines) {
@@ -155,8 +155,29 @@ function fromText(text) {
   return out;
 }
 
+// Kijiji's alert emails hide each ad behind an opaque tracking link; only the redirect says which ad it is.
+// Looks up the "View Listing" links (never footer links such as unsubscribe) with locate(url) -> Location,
+// and puts the ad's address on that link and on the picture link before it, which starts the ad's block.
+async function unwrapKijiji(html, locate) {
+  const re = /(<a\b[^>]*?\bhref\s*=\s*")([^"]*)("[^>]*>)([\s\S]*?)<\/a>/gi;
+  const links = [...String(html || '').matchAll(re)].map((m) => ({ at: m.index + m[1].length, href: m[2], text: stripTags(m[4]) }));
+  const edits = [];
+  let picture = null;
+  for (const l of links) {
+    if (!/^https:\/\/email\.search\.kijiji\.ca\/c\//i.test(l.href)) continue;
+    if (!l.text) { picture = l; continue; }
+    if (!/^view listing$/i.test(l.text)) continue;
+    const to = await locate(decodeEntities(l.href));
+    if (!adOf(to)) throw new Error('A Kijiji "View Listing" link did not lead to an ad; the email is left unread.');
+    for (const x of [picture, l]) if (x) edits.push({ ...x, to });
+    picture = null;
+  }
+  return edits.reverse().reduce((s, e) => s.slice(0, e.at) + e.to.replace(/"/g, '%22') + s.slice(e.at + e.href.length), String(html || ''));
+}
+
 function parseAlert(email) {
   const e = email || {};
+  if (/@marketing\.kijiji\.ca\b/i.test(e.from || '')) return []; // promotions, not saved-search results
   const html = String(e.html || '');
   const leads = html.trim() ? fromHtml(html) : [];
   const all = leads.length ? leads : fromText(e.text || '');
@@ -165,5 +186,5 @@ function parseAlert(email) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { parseAlert, adOf, kijijiCity, priceIn, htmlToLines };
+  module.exports = { parseAlert, unwrapKijiji, adOf, kijijiCity, priceIn, htmlToLines };
 }

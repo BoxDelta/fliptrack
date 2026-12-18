@@ -19,7 +19,7 @@ import hmac
 import statistics
 from dataclasses import dataclass
 from datetime import date, timedelta
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from sqlalchemy.orm import Session
 
@@ -200,7 +200,10 @@ def url_key(url: str | None) -> str | None:
         u = "https://" + u
     s = urlsplit(u)
     host = s.netloc.lower().removeprefix("www.").removeprefix("m.")
-    return (host + s.path.rstrip("/").lower())[:1000] or None
+    path = s.path.rstrip("/").lower()
+    if path == "/v-view-details.html":  # Kijiji: the query says which ad it is
+        path += "".join(f"?adid={v}" for k, v in parse_qsl(s.query) if k.lower() == "adid")
+    return (host + path)[:1000] or None
 
 
 # ---------- settings helpers

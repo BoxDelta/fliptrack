@@ -4,7 +4,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { parseAlert, adOf, kijijiCity, priceIn } = require(path.join(__dirname, '..', '..', 'app', 'fliptrack', 'feeds', 'alerts.js'));
+const { parseAlert, adOf, kijijiCity, priceIn, unwrapKijiji } = require(path.join(__dirname, '..', '..', 'app', 'fliptrack', 'feeds', 'alerts.js'));
 
 const FIX = path.join(__dirname, 'fixtures');
 const read = (f) => fs.readFileSync(path.join(FIX, f), 'utf8');
@@ -66,4 +66,27 @@ t('helpers', () => {
   assert.deepStrictEqual(parseAlert({ html: '<p>No ads today</p>' }), []);
 });
 
+t('promotional Kijiji mail is ignored', () => {
+  const html = '<a href="https://www.kijiji.ca/v-gpu/toronto/x/1234567">RTX 3060</a>';
+  assert.deepStrictEqual(parseAlert({ from: 'Kijiji Canada <donot-reply@marketing.kijiji.ca>', html }), []);
+});
+
+t('craigslist /view/d/ links', () => {
+  const [lead] = parseAlert({ html: '<a href="https://www.craigslist.org/view/d/victoria-gpu/spJ1ajBpdTuVd7Lijpb3yJ">RTX 3060</a> - $200 <small>(Victoria)</small>' });
+  assert.deepStrictEqual([lead.title, lead.price, lead.city, lead.source], ['RTX 3060', 200, 'Victoria', 'Craigslist']);
+});
+
 console.log(`ok: ${n} alert parser tests`);
+
+// Kijiji's real layout: picture link, price, title, "View Listing", each link a different tracking address.
+(async () => {
+  const c = (k) => `https://email.search.kijiji.ca/c/${k}`;
+  const ad = (p, price, title, v) => `<a href="${c(p)}"><img></a><p>${price}</p><p>${title}</p><a href="${c(v)}">View Listing</a>`;
+  const asked = [];
+  const html = await unwrapKijiji(ad('p1', '$50.00', 'Dell Vostro 1520', 'v1') + ad('p2', '$20.00', 'DDR3 16GB', 'v2') + `<a href="${c('unsub')}">Unsubscribe</a>`,
+    async (url) => { asked.push(url); return `https://www.kijiji.ca/v-view-details.html?adId=17000000${url.slice(-1)}&utm_medium=email`; });
+  assert.deepStrictEqual(asked, [c('v1'), c('v2')]);
+  assert.deepStrictEqual(parseAlert({ html }).map((l) => [l.title, l.price]), [['Dell Vostro 1520', 50], ['DDR3 16GB', 20]]);
+  await assert.rejects(unwrapKijiji(ad('p', '$1', 'x', 'v'), async () => ''));
+  console.log('ok: tracking links');
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -132,6 +132,10 @@ def main():
         assert [(x["json"]["message_id"], x["json"]["count"]) for x in out["parsed"]] == [("<a1@kijiji.ca>", 3), ("<a4@gmail.com>", 2), ("<a5@x>", 0)]
         assert out["parsed"][0]["json"]["leads"][0]["title"] == "EVGA RTX 3060 12GB XC Gaming"
 
+    # ---- Kijiji view-details links differ only in the query: each ad is its own lead
+    ad = "https://www.kijiji.ca/v-view-details.html?adId="
+    assert DL.url_key(ad + "1700000001&utm_medium=email") == DL.url_key(ad + "1700000001") != DL.url_key(ad + "1700000002")
+
     # ---- city names from alerts find your travel distances
     assert DL.place_key("St. Catharines") == DL.place_key("Saint-Catharines") == DL.place_key("st catharines") == "st catharines"
 

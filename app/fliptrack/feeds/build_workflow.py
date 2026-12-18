@@ -50,7 +50,11 @@ const inbox = String($('Settings').first().json.inbox || '').trim();
 const out = [];
 for (const item of $input.all()) {
   const m = item.json || {};
-  const leads = parseAlert({ from: m.from || '', subject: m.subject || '', html: m.html || '', text: m.text || '' });
+  const html = await unwrapKijiji(m.html || '', async (url) => {
+    const r = await this.helpers.httpRequest({ url, disableFollowRedirect: true, returnFullResponse: true, ignoreHttpStatusErrors: true, timeout: 15000 });
+    return r.headers.location || '';
+  });
+  const leads = parseAlert({ from: m.from || '', subject: m.subject || '', html, text: m.text || '' });
   out.push({ json: { inbox, message_id: m.message_id, subject: m.subject || '', from: m.from || '', count: leads.length, leads } });
 }
 return out;
