@@ -15,6 +15,7 @@ from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .. import config, settings, web
+from . import orbit
 
 APP_NAME = "FlipTrack"
 HERE = Path(__file__).parent
@@ -41,6 +42,22 @@ class _Ft:
     @property
     def theme(self) -> str:
         return settings.get("FLIPTRACK_THEME") or "terminal"
+
+    @property
+    def orbit(self) -> bool:
+        return orbit.ON
+
+    @property
+    def stars(self) -> bool:
+        return settings.get("FLIPTRACK_STARS") is True
+
+    def rail(self, path: str, admin: bool, auth_mode: str, unread: int = 0) -> dict:
+        """Desktop rail (orbit UI): sections, badges and the current section's tabs."""
+        m = orbit.menu(path, admin=admin, ebay=not hide_ebay(), account=auth_mode != "none")
+        counts = orbit.badges(unread)
+        for s in m["sections"]:
+            s["badge"] = counts.get(s["key"], 0)
+        return m
 
     @property
     def hide_ebay(self) -> bool:
@@ -115,7 +132,12 @@ def _brand() -> None:
 
 
 def install(app: FastAPI) -> None:
-    web.templates.env.loader = ChoiceLoader([web.templates.env.loader, FileSystemLoader(str(HERE / "templates"))])
+    loaders = [web.templates.env.loader, FileSystemLoader(str(HERE / "templates"))]
+    if orbit.ON:  # desktop UI: its templates (base.html included) win
+        loaders.insert(0, FileSystemLoader(str(HERE / "templates_orbit")))
+        web.templates.env.filters.update(whole=orbit.whole, under_title=orbit.under_title)
+        web.templates.env.globals["ot_item"] = orbit.item_view
+    web.templates.env.loader = ChoiceLoader(loaders)
     web.templates.env.globals["ft"] = _Ft()
     _brand()
     app.mount("/ft-static", StaticFiles(directory=str(STATIC)), name="ft-static")

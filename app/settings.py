@@ -93,6 +93,7 @@ REGISTRY: dict[str, tuple] = {
     # ---- FlipTrack (edited at /settings/fliptrack)
     "FLIPTRACK_THEME": ("terminal", "choice:terminal,classic", False, "fliptrack", "Theme", "Terminal: black, monospace, amber accent. Classic: the original flipdesk look."),
     "FLIPTRACK_SIMPLE_NAV": ("true", "bool", False, "fliptrack", "Simple menu", "Sidebar shows only Dashboard, Inventory, Sales and Settings (plus Listings when eBay is shown), with the other pages as tabs inside them, and a bottom tab bar on phones. Off = the original flipdesk menu."),
+    "FLIPTRACK_STARS": ("true", "bool", False, "fliptrack", "Starfield", "The slow star background of the desktop app. It stays still if your system asks for reduced motion."),
     "FLIPTRACK_CATEGORIES": ("GPU, CPU, RAM, Storage, Motherboard, PSU, Case, Cooler, Monitor, Laptop, Whole PC, Peripherals, Other", "str", False, "fliptrack", "Item categories", "Comma-separated. Suggested in the item form's Category field (you can still type anything)."),
     "FLIPTRACK_SALE_PRESETS": ("Facebook Marketplace=0, Kijiji=0, Craigslist=0, Cash=0", "str", False, "fliptrack", "Sale presets", "Quick-fill buttons on Record a sale: Name=fee %, comma-separated. A preset sets the marketplace, fills fees from the price and zeroes shipping."),
     "FLIPTRACK_LABEL_URL": ("", "str", False, "fliptrack", "Label link address", "Where item label QR codes point, e.g. https://192.168.1.72:8443. Empty: the HTTPS address from tools/https-setup.sh, else the address you print from. Settings → FlipTrack → Phone & HTTPS shows the one in use."),

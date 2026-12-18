@@ -28,9 +28,12 @@ def _lead(db: Session, lid: int) -> Lead:
 
 
 @router.get("/deals")
-def inbox_page(request: Request, tab: str = "inbox", db: Session = Depends(get_db)):
+def inbox_page(request: Request, tab: str = "inbox", sel: str = "", db: Session = Depends(get_db)):
     tab = tab if tab in TABS else "inbox"
-    return render(request, "ft_deals.html", {"rows": D.inbox(db, tab), "tab": tab, "tabs": TABS, "counts": D.counts(db),
+    rows = D.inbox(db, tab)
+    # Desktop UI: the row shown in the side panel (?sel=ID, else the first one).
+    picked = next((r for r in rows if str(r["lead"].id) == sel), None)
+    return render(request, "ft_deals.html", {"rows": rows, "sel": picked or (rows[0] if rows else None), "picked": picked is not None, "tab": tab, "tabs": TABS, "counts": D.counts(db),
                                              "verdicts": D.VERDICTS, "statuses": D.STATUSES, "rules": D.Rules.load()})
 
 

@@ -33,6 +33,6 @@ def phone_page(request: Request):
 def ca_cert():
     pem = P.ca_pem()
     if pem is None:
-        raise HTTPException(404, "HTTPS isn't set up yet (run tools/https-setup.sh on the FlipTrack PC).")
+        raise HTTPException(404, "HTTPS isn't set up yet (see Settings, FlipTrack, Phone & HTTPS).")
     return Response(pem, media_type="application/x-x509-ca-cert",
                     headers={"Content-Disposition": 'attachment; filename="fliptrack-ca.crt"'})

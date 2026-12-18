@@ -17,6 +17,7 @@ from ...routers import reports as flipdesk_reports
 from ...services import reports
 from ...util import utcnow
 from ...web import render
+from .. import orbit
 
 router = APIRouter()
 
@@ -43,18 +44,21 @@ def stock_aging(db: Session, today: date) -> list[dict]:
 
 @router.get("/")
 def home(request: Request, db: Session = Depends(get_db)):
-    if not settings.get("FLIPTRACK_SIMPLE_NAV") or "period" in request.query_params:
+    # The desktop UI always has its own Home; the simple-menu setting belongs to the web UI.
+    if "period" in request.query_params or not (orbit.ON or settings.get("FLIPTRACK_SIMPLE_NAV")):
         return flipdesk_reports.dashboard(request, db)
     today = utcnow().date()
     month = reports.summarize(reports.sales_in(db, today.replace(day=1), today))
     stock = reports.inventory_snapshot(db)
     days_to_sell = reports.insights(db, today - timedelta(days=89), today)["avg_days_to_sell"]
     recent = db.query(Sale).filter(Sale.status != "cancelled").order_by(Sale.sale_date.desc()).limit(8).all()
-    return render(request, "ft_dashboard.html", {
+    aging = stock_aging(db, today)
+    extra = orbit.home_context(db, aging, month) if orbit.ON else {}
+    return render(request, "ft_dashboard.html", {**extra,
         "month": month, "month_label": today.strftime("%B"),
         "stock_value": round(stock["listed_cost"] + stock["unlisted_cost"], 2),
         "stock_count": stock["listed"] + stock["unlisted"], "missing_cost": stock["missing_cost"],
-        "days_to_sell": days_to_sell, "aging": stock_aging(db, today), "recent": recent,
+        "days_to_sell": days_to_sell, "aging": aging, "recent": recent,
     })
 
 

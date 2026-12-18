@@ -8,7 +8,7 @@
   <tr><th>Name</th><th>Bought</th><th>Source</th><th class="r">Cost</th><th class="r">Items</th><th class="r">Sold</th><th class="r">Revenue</th><th class="r">Profit</th><th class="r">ROI</th></tr>
   {% for r in rows %}
   <tr><td><a href="/bulk-buys/{{ r.bb.id }}">{{ r.bb.name }}</a></td><td>{{ r.bb.purchase_date|dt }}</td><td>{{ r.bb.source or '—' }}</td>
-    <td class="r">{{ r.bb.total_cost|money }}</td><td class="r">{{ r.items }}</td><td class="r">{{ r.sold }}</td>
+    <td class="r">{{ r.bb.total_cost|money }}</td><td class="r">{{ r['items'] }}</td><td class="r">{{ r.sold }}</td>
     <td class="r">{{ r.revenue|money }}</td><td class="r {{ 'pos' if r.profit >= 0 else 'neg' }}">{{ r.profit|money }}</td><td class="r">{{ r.roi|pct }}</td></tr>
   {% else %}<tr><td colspan="9" class="empty">No bulk buys yet.</td></tr>{% endfor %}
 </table></div>

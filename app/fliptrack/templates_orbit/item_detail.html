@@ -1,0 +1,163 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_input, typeahead with context %}{% from "_m.html" import status_pill %}
+{% block title %}{{ it.title }}{% endblock %}
+{# The breadcrumb stands in for the section tabs here; the page has tabs of its own. #}
+{% block tabs %}{% endblock %}
+{% block content %}
+{% set v = ot_item(it.id) %}
+{% set live = it.sales|rejectattr('status','equalto','cancelled')|list %}
+{% set sales = it.sales|sort(attribute='sale_date', reverse=True) %}
+{% set serial = ft.serial(it.id) %}
+<div class="topbar">
+  <div class="ot-head">
+    {% if it.photo or it.image_url %}{% set src = '/uploads/' ~ it.photo if it.photo else it.image_url %}<a class="ot-photo" href="{{ src }}" target="_blank" rel="noopener"><img src="{{ src }}" referrerpolicy="no-referrer" alt="Photo of {{ it.title }}"></a>{% endif %}
+    <div><nav class="ot-crumbs" aria-label="Breadcrumb"><a href="/inventory">Stock</a> › <a href="/inventory">Items</a> · #{{ it.id }}</nav>
+    <h1>{{ it.title }}</h1></div></div>
+  <div class="row">
+    <a class="btn primary" href="/sales/new?item={{ it.id }}">Record sale</a>
+    <a class="btn" href="/inventory/{{ it.id }}/edit">Edit</a>
+    <a class="btn" href="/testing/labels?ids={{ it.id }}" title="Print a QR label for this item">Print label</a>
+  </div>
+</div>
+<div class="ot-subline">
+  {% if it.category %}<span>{{ it.category }}</span>{% endif %}{% if it.brand %}<span>{{ it.brand }}</span>{% endif %}{% if serial %}<span>serial <span class="mono">{{ serial }}</span></span>{% endif %}{% if it.condition %}<span>{{ it.condition }}</span>{% endif %}{% if it.sku %}<span>SKU <span class="mono">{{ it.sku }}</span></span>{% endif %}{% if it.bulk_buy %}<span>lot <a href="/bulk-buys/{{ it.bulk_buy_id }}">{{ it.bulk_buy.name }}</a></span>{% endif %}
+  {% if not (it.category or it.brand or serial or it.condition or it.sku or it.bulk_buy) %}<span>No category or serial yet</span>{% endif %}
+</div>
+
+<nav class="tabs ot-itemtabs" aria-label="Item">
+  <a href="#overview">Overview</a><a href="#tests">Tests{% if v.runs %} <span class="ot-num muted">{{ v.runs|length }}</span>{% endif %}</a><a href="#sales">Sales{% if sales %} <span class="ot-num muted">{{ sales|length }}</span>{% endif %}</a><a href="#history">History</a>
+</nav>
+
+<div class="ot-pane" data-pane="overview">
+  <div class="ot-stats">
+    <div><span>Cost</span><b>{{ it.cost|money }}</b><small>{% if it.quantity > 1 %}{{ it.quantity }} units{% if it.unit_cost %} · {{ it.unit_cost|money }} each{% endif %}{% elif it.bulk_buy %}from lot: {{ it.bulk_buy.name }}{% else %}1 unit{% endif %}</small></div>
+    <div><span>Status</span><b>{{ {'unlisted': 'In stock', 'listed': 'Listed', 'sold': 'Sold', 'written_off': 'Written off'}.get(it.status, it.status) }}</b>
+      <small>{% if v.stage %}<a href="/testing/{{ it.id }}">stage: {{ v.stage_label|lower }}</a>{% elif v.kind %}<a href="/testing/{{ it.id }}">stage: untested</a>{% else %}no test needed{% endif %}</small></div>
+    <div><span>Shelf</span><b>{% if it.location %}<a href="/locations/{{ it.location.code }}">{{ it.location.name }}</a>{% else %}{{ it.storage_location or '—' }}{% endif %}</b>
+      <small><a href="/scan?mode=item&item={{ it.id }}">scan to move</a> · <a href="#setloc">change</a></small></div>
+    <div><span>Bought</span><b>{% if it.purchase_date %}{{ it.purchase_date|dt('%b') }} {{ it.purchase_date.day }}{% else %}—{% endif %}</b><small>{{ v.age }} day{{ '' if v.age == 1 else 's' }} ago{% if it.source %} · {{ it.source }}{% endif %}{% if it.listed_at %} · listed {{ it.listed_at|dt }}{% endif %}</small></div>
+    <div><span>Net profit</span>{% set np = live|sum(attribute='net_profit') %}<b class="{{ 'neg' if np < 0 else 'pos' if live }}">{{ np|money if live else '—' }}</b><small>{{ it.quantity_sold }} sold</small></div>
+  </div>
+
+  <div class="ot-two">
+    <section class="ot-sec">
+      <div class="ot-colhead"><h2>Test</h2><a href="/testing/{{ it.id }}">Open checklist</a></div>
+      {% if v.runs %}<div class="ot-line"><span>{{ v.runs[0].summary }}</span></div>{% else %}<div class="ot-line"><span>Not tested yet</span></div>{% endif %}
+      {% if v.kind %}<div class="ot-line"><span>Bench command <button type="button" class="ot-link" data-copy="ot-bench">copy</button></span><code id="ot-bench">python3 fliptest.py {{ v.kind }} --item {{ it.id }}</code></div>{% endif %}
+    </section>
+    <section class="ot-sec">
+      <div class="ot-colhead"><h2>History</h2><a href="#history">Add note</a></div>
+      {% for e in events[:4] %}<div class="ot-line"><span>{{ e.detail }} <span class="muted">· {{ e.ts|dt('%b %d') }}</span></span></div>
+      {% else %}<div class="ot-line muted">No history yet.</div>{% endfor %}
+    </section>
+  </div>
+  {% if it.notes %}<section class="ot-sec"><h2>Notes</h2><p class="ot-notes">{{ it.notes }}</p></section>{% endif %}
+
+  <section class="ot-sec">
+    <h2>Manage</h2>
+    <div class="ot-manage">
+      <details class="ot-act" id="setloc"><summary class="btn">Move to shelf</summary>
+        <form method="post" action="/inventory/{{ it.id }}/location" class="row">{{ csrf_input() }}
+          <input type="text" name="location" list="loclist" value="{{ it.storage_location or '' }}" placeholder="Pick or type a shelf (new names are created)" aria-label="Shelf">
+          <datalist id="loclist">{% for l in all_locations %}<option value="{{ l.name }}">{{ l.code }}</option>{% endfor %}</datalist>
+          <button class="btn primary">Save</button>
+          <a class="btn" href="/scan?mode=item&item={{ it.id }}">Scan shelf label</a>
+        </form>
+      </details>
+      <details class="ot-act"><summary class="btn">Merge</summary>
+        <form method="post" action="/inventory/{{ it.id }}/merge" class="row" data-confirm="Merge the other item into this one? Its listings, sales and timeline move here and it is deleted.">{{ csrf_input() }}
+          <input type="number" name="other_id" placeholder="Item # to merge into this one" aria-label="Item number to merge"><button class="btn">Merge</button>
+        </form>
+      </details>
+      {% if it.status == 'written_off' %}
+      <form method="post" action="/inventory/{{ it.id }}/writeoff">{{ csrf_input() }}<button class="btn">Restore to inventory</button></form>
+      {% else %}
+      <details class="ot-act"><summary class="btn">Write off</summary>
+        <form method="post" action="/inventory/{{ it.id }}/writeoff" class="row" data-confirm="Write this item off as lost, damaged or donated?">{{ csrf_input() }}
+          <input type="text" name="reason" placeholder="Reason (lost, damaged, donated…)" aria-label="Reason"><button class="btn">Write off</button>
+        </form>
+      </details>
+      {% endif %}
+      <form method="post" action="/inventory/{{ it.id }}/delete" data-confirm="Delete this item permanently? Sales are kept but unlinked.">{{ csrf_input() }}<button class="btn danger">Delete</button></form>
+    </div>
+  </section>
+</div>
+
+<div class="ot-pane" data-pane="tests">
+  <section class="ot-sec">
+    <div class="ot-colhead"><h2>Tests</h2><a href="/testing/{{ it.id }}">Open checklist</a></div>
+    {% for r in v.runs %}
+    <div class="ot-line"><b class="ot-mark-run {{ 'pos' if r.passed else 'neg' }}">{{ 'Passed' if r.passed else 'Failed' }}</b><span>{{ r.summary }} <span class="muted">· {{ r.source }}</span></span>{% if r.log %}<a class="ot-end" href="/testing/runs/{{ r.id }}/log" target="_blank" rel="noopener">View log</a>{% endif %}</div>
+    {% else %}<p class="ot-none">Not tested yet. <a href="/testing/{{ it.id }}">Run through the checklist</a>.</p>{% endfor %}
+    <p class="ot-none">Stage: {{ v.stage_label or 'not set' }}</p>
+    {% if v.listing %}<div class="ot-line"><span id="ot-listing">{{ v.listing }}</span><button type="button" class="btn sm ot-end" data-copy="ot-listing">Copy</button></div>{% endif %}
+  </section>
+</div>
+
+<div class="ot-pane" data-pane="sales">
+  <section class="ot-sec">
+    <div class="ot-colhead"><h2>Sales</h2><a href="/sales/new?item={{ it.id }}">Record sale</a></div>
+    {% if sales %}
+    <div class="tbl ot-rows"><table>
+      <tr><th>Date</th><th>Where</th><th>Status</th><th class="r">Gross</th><th class="r">Net</th></tr>
+      {% for s in sales %}
+      <tr><td><a href="/sales/{{ s.id }}">{{ s.sale_date|dt }}</a></td><td>{{ s.marketplace }}</td><td>{{ status_pill(s.status) }}{% if s.restocked %} <span class="pill">restocked</span>{% endif %}</td><td class="r">{{ s.gross|money }}</td><td class="r">{{ s.net_profit|money }}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% else %}<p class="ot-none">No sales yet.</p>{% endif %}
+  </section>
+  {% if not ft.hide_ebay %}
+  <section class="ot-sec">
+    <h2>eBay listings</h2>
+    <p class="sub">Every listing ID this item has had — history is kept across relists.</p>
+    <div class="tbl ot-rows"><table>
+      <tr><th>Item #</th><th>Status</th><th>Started</th><th class="r">Price</th><th class="r">Watchers</th></tr>
+      {% for l in it.listings|sort(attribute='id', reverse=True) %}
+      <tr><td class="mono small"><a href="https://www.ebay.com/itm/{{ l.ebay_item_id }}" target="_blank" rel="noopener">{{ l.ebay_item_id }}</a></td><td>{{ status_pill(l.status) }}{% if l.promoted %} <span class="pill info">promoted</span>{% endif %}</td><td>{{ l.start_time|dt }}</td><td class="r">{{ l.price|money }}</td><td class="r">{{ l.watch_count or 0 }}</td></tr>
+      {% else %}<tr><td colspan="5" class="muted">Not linked to an eBay listing.</td></tr>{% endfor %}
+    </table></div>
+    {% if next_price %}<p class="small">Next relist will reprice to <b>{{ next_price|money }}</b>.</p>{% endif %}
+    <div class="ot-link-ebay">
+      <label>Link an eBay listing</label>
+      {{ typeahead('/api/search/listings?item=' ~ it.id, 'ebay_item_id', '/inventory/' ~ it.id ~ '/link',
+                   placeholder='Search your eBay listings by title, SKU or item #', button='Link listing') }}
+      <div class="help small muted">Pick from suggestions or type to search active listings. If FlipDesk auto-created an item for that listing, it's merged into this one.</div>
+    </div>
+  </section>
+  {% endif %}
+</div>
+
+<div class="ot-pane" data-pane="history">
+  <section class="ot-sec">
+    <h2>History</h2>
+    <form method="post" action="/inventory/{{ it.id }}/note" class="row ot-note">{{ csrf_input() }}<input type="text" name="note" placeholder="Add a note to the timeline" aria-label="Note"><button class="btn">Add note</button></form>
+    <ul class="timeline">
+      {% for e in events %}<li><div class="when">{{ e.ts|dt('%Y-%m-%d %H:%M') }} · {{ e.kind }}{% if e.ebay_item_id %} · <span class="mono">{{ e.ebay_item_id }}</span>{% endif %}</div>{{ e.detail }}</li>
+      {% else %}<li class="muted">No history yet.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+// Tabs over server-rendered panes. Without this script every pane simply shows.
+(() => {
+  const tabs = [...document.querySelectorAll('.ot-itemtabs a')];
+  const panes = [...document.querySelectorAll('.ot-pane')];
+  const show = () => {
+    const hash = location.hash.slice(1);
+    const name = panes.some((p) => p.dataset.pane === hash) ? hash : 'overview';
+    panes.forEach((p) => { p.hidden = p.dataset.pane !== name; });
+    tabs.forEach((a) => {
+      const on = a.hash === '#' + name;
+      a.classList.toggle('on', on);
+      if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+    });
+    if (hash === 'setloc') { const d = document.getElementById('setloc'); d.open = true; d.scrollIntoView({ block: 'nearest' }); d.querySelector('input[name=location]').focus(); }
+  };
+  addEventListener('hashchange', show);
+  // "change" again after the form was closed: the hash is already #setloc, so no hashchange fires.
+  document.querySelectorAll('a[href="#setloc"]').forEach((a) => a.addEventListener('click', () => { if (location.hash === '#setloc') show(); }));
+  show();
+})();
+</script>
+{% endblock %}

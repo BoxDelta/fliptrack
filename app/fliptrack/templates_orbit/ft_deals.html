@@ -1,0 +1,91 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_input with context %}
+{% block title %}Deals{% endblock %}
+{% block content %}
+<div class="topbar"><div><div class="ot-kicker">Ads scored on your own sold prices</div><h1>Deals</h1></div>
+  <div class="row"><a class="btn primary" href="/deals/new">+ Add lead</a><a class="btn" href="/deals/models">Models</a>{% if admin %}<a class="btn" href="/settings/fliptrack/leads">Intake setup</a>{% endif %}</div></div>
+
+<div class="tabs ot-dealtabs">
+  {% for k, l in tabs.items() %}<a href="/deals?tab={{ k }}" class="{{ 'on' if tab == k }}">{{ l }} <span class="ot-num">{{ counts[k] }}</span></a>{% endfor %}
+</div>
+
+{% if rows %}
+<div class="ot-deals{{ ' picked' if picked }}">
+  <div class="ot-list">
+  {% for r in rows %}{% set l = r.lead %}{% set s = r.s %}
+    {% set v = s.verdict if l.status in ('lead', 'negotiating') else l.status %}
+    <a class="ot-lead{{ ' on' if l.id == sel.lead.id }}" href="/deals?tab={{ tab }}&amp;sel={{ l.id }}"{% if l.id == sel.lead.id %} aria-current="true"{% endif %}>
+      <span class="ot-verdict {{ v }}">{{ {'buy': 'Buy', 'negotiate': 'Offer', 'skip': 'Skip', 'needs_value': 'No value', 'review': 'Review', 'bought': 'Bought', 'skipped': 'Skipped'}[v] }}</span>
+      <span class="ot-lead-main"><span class="ot-title">{{ l.title }}</span>
+        <span class="ot-meta">{% if l.source %}{{ l.source }} · {% endif %}{% if l.city %}{{ l.city }} · {% endif %}{% if l.price is not none %}asking {{ l.price|whole }}{% else %}no price{% endif %}{% if l.status == 'bought' %} · paid {{ l.paid|whole }}{% elif s.offer %} · offer {{ s.offer|whole }}{% endif %}{% if l.status == 'negotiating' %} · <em>negotiating</em>{% endif %}</span>
+        {% if r.why %}<span class="ot-meta ft-why">{{ r.why }}</span>{% endif %}</span>
+      <span class="ot-lead-num">{% if s.profit is not none and l.status != 'bought' %}<b class="v-{{ s.verdict }}">{{ s.profit|whole(true) }}</b>{% if s.roi is not none %}<small>{{ (s.roi * 100)|round|int }}% ROI</small>{% endif %}{% endif %}</span>
+    </a>
+  {% endfor %}
+  </div>
+
+  {% set l = sel.lead %}{% set s = sel.s %}
+  <aside class="ot-panel" aria-label="Selected lead">
+    <div class="ot-meta">{% if l.source %}{{ l.source }} · {% endif %}{% if l.city %}{{ l.city }} · {% endif %}added {{ l.created_at|dt('%b %d') }}{% if l.url %} · <a href="{{ l.url }}" target="_blank" rel="noopener noreferrer">Open ad</a>{% endif %}</div>
+    <h2><a href="/deals/{{ l.id }}">{{ l.title }}</a></h2>
+    <div class="ot-meta">{{ s.model.name if s.model else 'No model' }}{% if l.status != 'lead' %} · {{ statuses[l.status] }}{% endif %}</div>
+    {% if sel.why %}<p class="ft-why">{{ sel.why }}.</p>{% endif %}
+
+    {% if l.status == 'bought' %}
+      <p>Paid {{ l.paid|money }}{% if l.item_id %} · <a href="/inventory/{{ l.item_id }}">item #{{ l.item_id }}</a>{% endif %}</p>
+    {% elif s.resale is not none %}
+      {% if s.walk %}
+      <div class="ot-offer"><div><span>OFFER</span><b class="pos">{{ s.offer|whole }}</b></div><div><span>WALK AWAY</span><b>{{ s.walk|whole }}</b></div></div>
+      {% else %}<p class="neg">No price works at your floor.</p>{% endif %}
+      {% if s.confidence == 'low' %}<p class="small ft-low">Low confidence: {{ s.resale_from }}. Check prices before you go.</p>{% endif %}
+      <dl class="ot-break">
+        <div><dt>Expected resale</dt><dd>{{ s.resale|whole }}</dd></div>
+        {% if l.price is not none %}<div><dt>Asking price</dt><dd>{{ (-l.price)|whole }}</dd></div>{% endif %}
+        <div><dt>Fees <span>{{ '%g'|format(rules.fee * 100) }}%</span></dt><dd>{{ (-s.fees)|whole }}</dd></div>
+        <div><dt>Travel <span>{{ '%g km'|format(s.km) if s.km is not none else 'distance unknown' }}</span></dt><dd>{{ (-s.travel)|whole }}</dd></div>
+        <div><dt>Your time <span>{{ '%g'|format(s.hours) }} h</span></dt><dd>{{ (-s.time_cost)|whole }}</dd></div>
+        <div><dt>Risk</dt><dd>{{ (-s.risk)|whole }}</dd></div>
+        {% if s.profit is not none %}<div class="sum"><dt>Expected profit{% if s.roi is not none %} <span>{{ (s.roi * 100)|round|int }}% ROI, needs {{ s.need|whole }}</span>{% endif %}</dt><dd class="{{ 'pos' if s.profit >= s.need else 'neg' }}">{{ s.profit|whole }}</dd></div>
+        {% else %}<div class="sum"><dt>Left before paying</dt><dd>{{ s.net|whole }}</dd></div>{% endif %}
+      </dl>
+    {% elif s.verdict == 'needs_value' %}
+      <p class="ft-why">No sales of {{ s.model.name }} yet and no manual value: <a href="/deals/models#m{{ s.model.id }}">set a resale value</a> or one on <a href="/deals/{{ l.id }}">this lead</a>.</p>
+    {% endif %}
+
+    {% if l.status in ('lead', 'negotiating', 'skipped') %}
+    {% set can_buy = l.status != 'skipped' and s.model %}
+    {% if can_buy %}<form id="ot-buy" method="post" action="/deals/{{ l.id }}/buy">{{ csrf_input() }}
+      <label class="ot-paid">Paid <input type="number" name="paid" step="any" min="0" inputmode="decimal" value="{{ '%g'|format(l.price) if l.price is not none }}" required></label></form>{% endif %}
+    <div class="ot-acts">
+      {% if can_buy %}<button class="btn primary" form="ot-buy">Buy</button>{% endif %}
+      {% if not s.model %}<a class="btn primary" href="/deals/{{ l.id }}">Pick model</a>{% endif %}
+      <form method="post" action="/deals/{{ l.id }}/status">{{ csrf_input() }}<input type="hidden" name="back" value="/deals?tab={{ tab }}&amp;sel={{ l.id }}">
+        {% if l.status == 'lead' %}<button class="btn" name="status" value="negotiating">Negotiating</button>{% endif %}
+        {% if l.status != 'skipped' %}<button class="btn" name="status" value="skipped">Skip</button>{% else %}<button class="btn" name="status" value="lead">Back to inbox</button>{% endif %}
+      </form>
+    </div>
+    {% endif %}
+    <p class="small"><a href="/deals/{{ l.id }}">Edit model, price, resale, notes</a></p>
+  </aside>
+</div>
+{% else %}
+<div class="empty">
+  {% if tab == 'inbox' %}No leads here yet. <a href="/deals/new">Add one</a> from an ad you've seen{% if admin %}, or <a href="/settings/fliptrack/leads">connect n8n</a> to feed them in{% endif %}.{% if counts.review %} <a href="/deals?tab=review">{{ counts.review }} need review</a>.{% endif %}
+  {% elif tab == 'review' %}Nothing needs review.{% else %}Nothing here yet.{% endif %}
+</div>
+{% endif %}
+<p class="small muted">Floor: {{ rules.floor|money }} or {{ (rules.min_roi * 100)|round|int }}% ROI, whichever is higher · time {{ rules.hourly|money }}/h · driving {{ '%g'|format(rules.cost_km) }}/km{% if admin %} · <a href="/settings/fliptrack">change</a>{% endif %}</p>
+{% endblock %}
+{% block scripts %}
+<script>
+// Picking a row reloads the page: keep the list where it was (side-by-side layout only).
+(() => {
+  const wide = matchMedia('(min-width: 1001px)');
+  const saved = sessionStorage.getItem('ft-deals-y');
+  sessionStorage.removeItem('ft-deals-y');
+  if (saved !== null && wide.matches) scrollTo(0, +saved);
+  document.querySelectorAll('.ot-lead').forEach((a) => a.addEventListener('click', () => {
+    if (wide.matches) sessionStorage.setItem('ft-deals-y', scrollY);
+  }));
+})();
+</script>
+{% endblock %}

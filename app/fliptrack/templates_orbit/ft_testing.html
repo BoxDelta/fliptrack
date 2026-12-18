@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Test queue{% endblock %}
+{% block content %}
+<div class="topbar"><div><div class="ot-kicker">Bench · stock with a test checklist (GPU, RAM, storage, CPU, PSU, whole PCs)</div><h1>Test queue</h1>
+  <div class="sub">Passed items are ready to list; failed ones go to repair or parts.</div></div>
+  <div class="row"><a class="btn primary" href="/testing/scan">Scan to test</a>{% if admin %}<a class="btn" href="/settings/fliptrack/bench">Bench setup</a>{% endif %}</div></div>
+
+<nav class="tabs ot-dealtabs" aria-label="Stage">
+  <a href="/testing" class="{{ 'on' if not stage }}">All</a>
+  <a href="?stage=untested" class="{{ 'on' if stage == 'untested' }}">Untested <span class="ot-num">{{ counts.untested }}</span></a>
+  {% for k, l in stages.items() %}<a href="?stage={{ k }}" class="{{ 'on' if stage == k }}">{{ l }} <span class="ot-num">{{ counts[k] }}</span></a>{% endfor %}
+</nav>
+
+<form method="get" action="/testing/labels">
+{% if rows %}
+<div class="tbl ot-rows"><table class="ft-testq">
+  <thead><tr><th class="ft-pick"><input type="checkbox" aria-label="Select all" onclick="for (const b of this.form.querySelectorAll('input[name=pick]')) b.checked = this.checked"></th><th>Item</th><th class="ft-wide">Category</th><th>Stage</th><th class="ft-last">Last test</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td class="ft-pick"><input type="checkbox" name="pick" value="{{ r.item.id }}" aria-label="Select {{ r.item.title }}"></td>
+      <td><a href="/inventory/{{ r.item.id }}" class="ot-title">{{ r.item.title }}</a> <span class="muted small mono">#{{ r.item.id }}</span></td>
+      <td class="ft-wide">{{ r.item.category or '—' }}</td>
+      <td>{% if r.stage %}<span class="ft-stage {{ r.stage }}">{{ stages.get(r.stage, 'Untested') }}</span>{% endif %}</td>
+      <td class="small ft-last">{% if r.last %}<b class="{{ 'pos' if r.last.passed else 'neg' }}">{{ 'Passed' if r.last.passed else 'Failed' }}</b> {{ summary(r.last) }}{% if r.last.source == 'bench' %} <span class="muted">· bench</span>{% endif %}{% else %}<span class="muted">not tested</span>{% endif %}</td>
+      <td class="r"><a class="btn sm {{ 'primary' if not r.last }}" href="/testing/{{ r.item.id }}">{{ 'Test' if not r.last else 'Open' }}</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<div class="row ot-gap-top"><button class="btn">Print labels for ticked items</button>
+  <span class="muted small">QR labels: scan one to open the item, or use Scan to test.</span></div>
+{% else %}
+<div class="ot-empty">{% if stage %}Nothing here.{% else %}No items to test. Items show up here when their category is a part with a checklist (GPU, RAM, Storage, CPU, PSU, Whole PC, Laptop).{% endif %}</div>
+{% endif %}
+</form>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_input with context %}{% from "_m.html" import item_thumb, status_pill %}
+{% block title %}Quick edit{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div><div class="ot-kicker">Stock</div><h1>Quick edit costs</h1><div class="sub">Fill in {% if not ft.hide_ebay %}what eBay can't see{% else %}the details{% endif %}: cost, source, purchase date and storage location. Blank fields are left unchanged. Up to 100 items per page.</div></div>
+  <form class="row" method="get">
+    <select name="status" aria-label="Status">{% for k,l in [('active','In stock'),('sold','Sold'),('all','All')] %}<option value="{{ k }}" {{ 'selected' if status == k }}>{{ l }}</option>{% endfor %}</select>
+    <select name="missing" aria-label="Missing data">{% for k,l in [('cost','Missing cost'),('date','Missing date'),('source','Missing source'),('location','Missing location'),('','Show everything')] %}<option value="{{ k }}" {{ 'selected' if p.get('missing','') == k }}>{{ l }}</option>{% endfor %}</select>
+    <button class="btn">Show</button>
+  </form>
+</div>
+<datalist id="sources">{% for s in sources %}<option value="{{ s }}">{% endfor %}</datalist>
+<datalist id="locations">{% for s in locations %}<option value="{{ s }}">{% endfor %}</datalist>
+<form method="post">{{ csrf_input() }}
+<input type="hidden" name="back" value="/inventory/quick-edit?{{ p|urlencode }}">
+{% if items %}
+<div class="tbl ot-rows ot-quick">
+<table>
+  <tr><th></th><th>Item</th><th>Status</th><th>Cost</th><th>Source</th><th>Purchased</th><th>Shelf</th></tr>
+  {% for it in items %}
+  <tr>
+    <td class="ot-thumbcell">{{ item_thumb(it) }}<input type="hidden" name="id" value="{{ it.id }}"></td>
+    <td class="trunc"><a class="ot-title" href="/inventory/{{ it.id }}">{{ it.title }}</a></td>
+    <td>{{ status_pill(it.status) }}</td>
+    <td><input type="number" step="0.01" class="ot-in-cost" name="cost_{{ it.id }}" value="{{ it.cost if it.cost is not none else '' }}" aria-label="Cost of {{ it.title }}"></td>
+    <td><input type="text" list="sources" name="source_{{ it.id }}" value="{{ it.source or '' }}" aria-label="Source of {{ it.title }}"></td>
+    <td><input type="date" name="purchase_date_{{ it.id }}" value="{{ it.purchase_date or '' }}" aria-label="Purchase date of {{ it.title }}"></td>
+    <td><input type="text" list="locations" name="storage_location_{{ it.id }}" value="{{ it.storage_location or '' }}" aria-label="Shelf of {{ it.title }}"></td>
+  </tr>
+  {% endfor %}
+</table></div>
+<div class="row ot-save"><button class="btn primary">Save all</button></div>
+{% else %}
+<div class="ot-empty"><h2>Nothing is missing data here</h2><p>Pick “Show everything” above to edit any item.</p><div class="row"><a class="btn" href="/inventory">Back to items</a></div></div>
+{% endif %}
+</form>
+{% endblock %}

@@ -1,0 +1,53 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_input with context %}
+{% block title %}Shelves{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div><div class="ot-kicker">Stock · shelves, bins and totes with QR labels</div><h1>Shelves</h1></div>
+  <div class="row"><a class="btn primary" href="#addshelf">+ Add shelves</a><a class="btn" href="/scan">Scan a label</a></div>
+</div>
+{% if unplaced %}<div class="note">{{ unplaced }} item{{ 's' if unplaced != 1 }} in stock {{ 'have' if unplaced != 1 else 'has' }} no shelf. <a href="/inventory?missing=location">See them</a> or open a shelf and use <b>Put items here</b>.</div>{% endif %}
+<div class="ot-split">
+  <div>
+    <form method="get" class="filters"><input type="search" name="q" value="{{ q }}" placeholder="Search name or code" aria-label="Search" class="ot-search"><button class="btn">Search</button></form>
+    <form method="get" action="/locations/labels" id="printform">
+      {% if locs %}
+      <div class="tbl ot-rows"><table>
+        <tr><th class="ot-pick"><input type="checkbox" onclick="document.querySelectorAll('.pick').forEach(c=>c.checked=this.checked)" aria-label="Select all"></th><th>Shelf</th><th>Code</th><th class="r">Items in stock</th></tr>
+        {% for l in locs %}
+        <tr><td><input type="checkbox" class="pick" value="{{ l.id }}" aria-label="Select {{ l.name }}"></td>
+          <td><a class="ot-title" href="/locations/{{ l.code }}">{{ l.name }}</a>{% if l.description %}<div class="small muted">{{ l.description }}</div>{% endif %}</td>
+          <td class="mono">{{ l.code }}</td><td class="r">{{ counts.get(l.id, 0) }}</td></tr>
+        {% endfor %}
+      </table></div>
+      {% else %}
+      <div class="ot-empty">{% if q %}<h2>No shelf matches</h2><p><a href="/locations">Show all shelves</a></p>{% else %}<h2>No shelves yet</h2><p>Add some here, or type a shelf name on any item and it is created for you.</p>{% endif %}</div>
+      {% endif %}
+      <input type="hidden" name="ids" id="ids">
+      {% if locs %}
+      <section class="ot-sec">
+        <h2>Print QR labels</h2>
+        <div class="fields">
+          <div class="field"><label>Layout</label><select name="layout">{% for k, v in layouts.items() %}<option value="{{ k }}" {{ 'selected' if k == default_layout }}>{{ v[0] }}</option>{% endfor %}</select></div>
+          <div class="field"><label>Copies of each</label><input type="number" name="copies" min="1" max="50" value="1"></div>
+          <div class="field"><label>Skip blank spots on first label</label><input type="number" name="skip" min="0" max="29" value="0"><div class="help">Reuse a partly used 4-up/6-up label or sheet.</div></div>
+        </div>
+        <div class="row"><button class="btn primary" onclick="return pickIds()">Print selected</button>
+          <button class="btn" name="all" value="1">Print all {{ locs|length }}</button></div>
+      </section>
+      {% endif %}
+    </form>
+  </div>
+  <section class="ot-sec" id="addshelf">
+    <h2>Add shelves</h2>
+    <form method="post" action="/locations/new">{{ csrf_input() }}
+      <div class="field"><label>Names, one per line</label><textarea name="names" rows="6" placeholder="Garage shelf A&#10;Tote 1-12&#10;Closet bin 01-05"></textarea>
+        <div class="help">Ranges like <code>Tote 1-12</code> or <code>Shelf A01-A20</code> create one shelf each.</div></div>
+      <div class="field"><label>Description (optional, printed small)</label><input type="text" name="description" placeholder="Garage"></div>
+      <div class="row"><button class="btn">Add</button><button class="btn" name="print" value="1">Add &amp; print labels</button></div>
+    </form>
+  </section>
+</div>
+<script>
+function pickIds(){const ids=[...document.querySelectorAll('.pick:checked')].map(c=>c.value);if(!ids.length){alert('Tick the shelves to print first.');return false;}document.getElementById('ids').value=ids.join(',');return true;}
+</script>
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block tabs %}{% endblock %}
+{% block content %}
+<div class="topbar"><div><div class="ot-kicker">{{ today_label }}</div><h1>Home</h1></div>
+  <div class="row"><a class="btn" href="/reports/overview">Full report</a></div></div>
+{% for c in checks %}<div class="note warn">{{ c.label }} this year: {{ c.count }}. <a href="{{ c.link }}">Fix now</a>. {{ c.help }}</div>{% endfor %}
+
+<section class="ot-hero">
+  <div class="ot-profit">
+    <div class="ot-kicker">Profit this month</div>
+    <div class="ot-big {{ 'neg' if month.net < 0 }}">{{ profit.sign }}<small>{{ profit.symbol }}</small>{{ profit.whole }}<small>{{ profit.cents }}</small></div>
+    <div class="muted">{{ month.units }} sold · {{ month.gross|whole }} gross{% if days_to_sell is not none %} · sells in {{ days_to_sell|round|int }} days on average{% endif %} · {{ stock_value|whole }} stock at cost{% if missing_cost %} · <a href="/inventory/quick-edit?missing=cost">{{ missing_cost }} missing a cost</a>{% endif %}</div>
+    <div class="row ot-actions"><a class="btn primary" href="/sales/new">+ Record sale</a><a class="btn" href="/inventory/new">+ Add item</a><a class="btn" href="/deals/new">+ Add lead</a></div>
+  </div>
+  <div class="ot-age">
+    <svg role="img" aria-label="Stock by age: {% for r in aging %}{{ r.count }} items {{ r.label }}{{ ', ' if not loop.last }}{% endfor %}" width="220" height="220" viewBox="0 0 220 220">
+      <g transform="rotate(-90 110 110)" fill="none" stroke-width="14">
+        {% if not arcs %}<circle cx="110" cy="110" r="92" stroke="#242424"/>{% endif %}
+        {% for a in arcs %}<circle cx="110" cy="110" r="92" stroke="{{ a.color }}" stroke-dasharray="{{ a.dash }}" stroke-dashoffset="{{ a.offset }}"/>{% endfor %}
+      </g>
+      <text x="110" y="112" text-anchor="middle" class="ot-ring-n">{{ in_stock }}</text>
+      <text x="110" y="134" text-anchor="middle" class="ot-ring-l">ITEMS IN STOCK</text>
+    </svg>
+    <div class="ot-legend">
+      {% for r in aging %}<div><i class="ot-age{{ loop.index }}"></i><span>{{ age_labels[loop.index0] }}</span><b>{{ r.count }} · {{ r.cost|whole }}</b></div>{% endfor %}
+    </div>
+  </div>
+</section>
+
+<div class="ot-cols">
+  <section>
+    <div class="ot-colhead"><h2>Recent sales</h2><a href="/sales">View all</a></div>
+    {% for s in recent[:4] %}
+    <a class="ot-line" href="/sales/{{ s.id }}"><span class="ot-name">{{ s.title or (s.item.title if s.item else 'Sale') }}</span><span class="muted">· {{ s.sale_date|dt('%b %d') }}</span><b class="{{ 'neg' if s.net_profit < 0 }}">{{ s.net_profit|whole(true) }}</b></a>
+    {% else %}<p class="ot-none">No sales yet. <a href="/sales/new">Record one</a>.</p>{% endfor %}
+  </section>
+  <section>
+    <div class="ot-colhead"><h2>Deals waiting</h2><a href="/deals">Inbox</a></div>
+    {% for r in waiting %}
+    <a class="ot-line" href="/deals?sel={{ r.lead.id }}"><span class="ot-name">{{ r.lead.title }}</span><span class="muted">· {{ {'needs_value': 'needs a value'}.get(r.s.verdict, r.s.verdict) }}</span><b class="{{ 'neg' if r.s.profit is not none and r.s.profit < 0 }}">{{ r.s.profit|whole(true) }}</b></a>
+    {% else %}{% if not review_count %}<p class="ot-none">No open deals. <a href="/deals/new">Add a lead</a> from an ad.</p>{% endif %}{% endfor %}
+    {% if review_count %}<a class="ot-line" href="/deals?tab=review"><span class="ot-name">{{ review_count }} lead{{ '' if review_count == 1 else 's' }} to review</span><b>Review</b></a>{% endif %}
+  </section>
+  <section>
+    <div class="ot-colhead"><h2>On the bench</h2><a href="/testing">Queue</a></div>
+    {% for b in bench %}
+    <a class="ot-line" href="/testing/{{ b.item.id }}"><span class="ot-name">{{ b.item.title }}</span><span class="muted">· {{ b.stage }}</span><b>{{ b.kind }}</b></a>
+    {% else %}<p class="ot-none">Nothing waiting for a test.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

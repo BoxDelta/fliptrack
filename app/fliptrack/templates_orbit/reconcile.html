@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Shelf count{% endblock %}
+{% block content %}
+<div class="topbar">
+  <div><div class="ot-kicker">Stock · reconcile what's recorded with what's on the shelves</div><h1>Shelf count</h1></div>
+  <div class="row"><a class="btn primary" href="/inventory/reconcile.pdf?{{ qs }}" target="_blank" rel="noopener">Download PDF</a></div>
+</div>
+<form method="get" id="recon">
+  <input type="hidden" name="submitted" value="1">
+  <div class="ot-split ot-split-left">
+    <section class="ot-sec">
+      <h2>What to count</h2>
+      {% for k, label in scopes.items() %}
+        <label class="check"><input type="radio" name="scope" value="{{ k }}" {{ 'checked' if o.scope == k }} onchange="this.form.submit()"> {{ label }}</label>
+      {% endfor %}
+      <h3>Shelves</h3>
+      {% if locations %}
+      <div class="ot-loclist">
+        {% for l in locations %}<label class="check"><input type="checkbox" name="loc" value="{{ l.id }}" {{ 'checked' if l.id in o.loc }}> {{ l.name }} <span class="muted mono small">{{ l.code }}</span></label>{% endfor %}
+      </div>
+      <p class="help small muted">None ticked = all shelves.</p>
+      {% else %}<p class="small muted">No shelves yet — the sheet will list items by their location text.</p>{% endif %}
+      <label class="check"><input type="checkbox" name="unplaced" value="1" {{ 'checked' if o.unplaced }}> Include items with no location</label>
+      <h3>Layout</h3>
+      <div class="field"><label>Order</label><select name="sort">{% for k, v in sorts.items() %}<option value="{{ k }}" {{ 'selected' if o.sort == k }}>{{ v }}</option>{% endfor %}</select></div>
+      <div class="fields">
+        <div class="field"><label>Paper</label><select name="paper">{% for k, v in papers.items() %}<option value="{{ k }}" {{ 'selected' if o.paper == k }}>{{ v[0] }}</option>{% endfor %}</select></div>
+        <div class="field"><label>Orientation</label><select name="orientation"><option value="portrait" {{ 'selected' if o.orientation == 'portrait' }}>Portrait</option><option value="landscape" {{ 'selected' if o.orientation == 'landscape' }}>Landscape (wider notes)</option></select></div>
+      </div>
+      <label class="check"><input type="checkbox" name="signature" value="1" {{ 'checked' if o.signature }}> “Counted by / Checked by” lines</label>
+      <div class="row ot-gap-top">
+        <button class="btn">Update preview</button>
+        <button class="btn" formaction="/inventory/reconcile.pdf" formtarget="_blank">Download PDF</button>
+      </div>
+    </section>
+    <section>
+      <div class="ot-stats">
+        <div><span>Items</span><b>{{ s['items'] }}</b></div>
+        <div><span>Units</span><b>{{ s.units }}</b></div>
+        <div><span>Shelves</span><b>{{ s.locations }}</b></div>
+        <div><span>No location</span><b class="{{ 'neg' if s.unplaced }}">{{ s.unplaced }}</b><small>{% if s.unplaced %}<a href="/inventory?missing=location">assign shelves</a>{% else %}all placed{% endif %}</small></div>
+      </div>
+      {% if rows %}
+      <div class="tbl ot-rows">
+        <table>
+          {% set showloc = o.sort == 'title' %}
+          <tr><th>Item</th>{% if showloc %}<th>Location</th>{% endif %}<th class="r">Expected</th><th>eBay #</th></tr>
+          {% set ns = namespace(group=None) %}
+          {% for r in rows[:300] %}
+            {% if o.sort == 'location' and (r.location or '') != ns.group %}{% set ns.group = r.location or '' %}
+              <tr class="ot-group"><td colspan="3">{{ r.location or 'No location set' }}{% if r.code %} <span class="mono small muted">{{ r.code }}</span>{% endif %}</td></tr>
+            {% endif %}
+            <tr><td class="trunc"><a class="ot-title" href="/inventory/{{ r.id }}">{{ r.title }}</a>{% if r.sku %}<div class="small muted mono">{{ r.sku }}</div>{% endif %}</td>
+              {% if showloc %}<td>{{ r.location or '—' }}</td>{% endif %}
+              <td class="r">{{ r.qty }}{% if r.ebay_qty is not none and r.ebay_qty != r.qty %} <span class="pill unlisted" title="eBay shows a different available quantity">eBay {{ r.ebay_qty }}</span>{% endif %}</td>
+              <td class="mono small">{{ r.ebay_id or '—' }}</td></tr>
+          {% endfor %}
+        </table>
+      </div>
+      {% else %}<div class="ot-empty"><h2>No items match</h2><p>{% if o.scope == 'listed' %}{% if not ft.hide_ebay %}Sync your eBay listings, or choose{% else %}Choose{% endif %} “Everything in stock”.{% else %}There is nothing to count with these settings.{% endif %}</p></div>{% endif %}
+      {% if rows|length > 300 %}<p class="small muted">Preview shows the first 300 of {{ rows|length }} — the PDF includes all.</p>{% endif %}
+      <p class="small muted">The PDF has a tick box, a “Counted” box and a notes column on every row, a section for items found that aren't on the list, and page numbers.{% if not ft.hide_ebay %} Use “Expected vs eBay” flags to fix quantity mismatches after counting.{% endif %}</p>
+    </section>
+  </div>
+</form>
+{% endblock %}
