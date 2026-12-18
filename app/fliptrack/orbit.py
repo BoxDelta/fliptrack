@@ -7,8 +7,10 @@ and the extra Home data. nav.py (the web version's simple menu) is left alone.
 from __future__ import annotations
 
 import os
+import re
 from datetime import date
 
+from markupsafe import Markup
 from sqlalchemy.orm import Session
 
 from .. import settings
@@ -80,6 +82,46 @@ def badges(unread: int) -> dict[str, int]:
     from . import deals
     with SessionLocal() as db:
         return {"deals": deals.counts(db)["inbox"], "bench": len(bench_open(db)), "alerts": unread or 0}
+
+
+# ---------- page header, section tabs
+
+_DIV = re.compile(r"<div\b|</div\s*>")
+
+
+def under_title(body: str, tabs: str) -> Markup:
+    """Put the section tabs right after the page's title bar (the first .topbar), in the DOM too.
+    flipdesk's templates own that markup, so it is found here instead of editing each of them."""
+    body, tabs = str(body), str(tabs).strip()
+    start = body.find('<div class="topbar')
+    if tabs and start >= 0:
+        depth = 0
+        for m in _DIV.finditer(body, start):
+            depth += -1 if m.group().startswith("</") else 1
+            if not depth:
+                return Markup(body[:m.end()] + "\n" + tabs + body[m.end():])
+    return Markup(tabs + body)
+
+
+# ---------- item page
+
+def item_view(item_id: int) -> dict:
+    """What the item page shows about testing, plus the item's age."""
+    from ..models import Item
+    from . import testing
+    with SessionLocal() as db:
+        it = db.get(Item, item_id)
+        stage = testing.stage_of(db, item_id)
+        runs = testing.runs_for(db, item_id)
+        from ..services import reports
+        return {
+            "stage": stage, "stage_label": testing.STAGES.get(stage) if stage else None,
+            "kind": testing.kind_for(it.category),
+            "age": (date.today() - reports._acquired(it)).days,
+            "runs": [{"id": r.id, "passed": r.passed, "summary": testing.summary(r), "log": bool(r.log_path),
+                      "source": "bench script" if r.source == "bench" else "checklist"} for r in runs],
+            "listing": testing.listing_line(runs[0]) if runs else None,
+        }
 
 
 def whole(v, plus: bool = False) -> str:

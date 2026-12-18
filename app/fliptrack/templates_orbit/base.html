@@ -38,19 +38,23 @@
       {% if place == 'bottom' %}<span class="ot-gap"></span>{% endif %}
       {% for s in m.sections if s.place == place %}
       <a href="{{ s.href }}" class="{{ 'on' if s.on }}"{% if s.on %} aria-current="true"{% endif %}><span>{{ s.label }}</span>{% if s.badge %}<span class="ot-count">{{ s.badge }}</span>{% endif %}</a>
+      {# Two scanners: both are named in the rail, not only in the tabs. #}
+      {% if s.key == 'scan' %}{% for t in s.tabs %}<a href="{{ t.href }}" class="ot-sub{{ ' here' if t.on }}"><span>{{ t.label }}</span></a>{% endfor %}{% endif %}
       {% endfor %}
       {% endfor %}
       {% if auth_mode != 'none' %}<a href="/logout"><span>Sign out</span><span class="ot-who">{{ user }}</span></a>{% endif %}
     </nav>
   </aside>
   <main class="main">
-    {% block tabs %}{% if m.current and m.current.tabs %}
+    {% for kind, msg in flashes %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}
+    {# Title first, then the section tabs: under_title() puts them after the page's title bar. #}
+    {% set sectabs %}{% block tabs %}{% if m.current and m.current.tabs %}
     <nav class="ot-sections" aria-label="{{ m.current.label }}">
       {% for t in m.current.tabs %}<a href="{{ t.href }}" class="{{ 'on' if t.on }}">{{ t.label }}</a>{% endfor %}
     </nav>
-    {% endif %}{% endblock %}
-    {% for kind, msg in flashes %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}
-    {% block content %}{% endblock %}
+    {% endif %}{% endblock %}{% endset %}
+    {% set body %}{% block content %}{% endblock %}{% endset %}
+    {{ body|under_title(sectabs) }}
     {% if not ft.hide_ebay %}<p class="muted small ot-legal">This application uses the eBay API but is not endorsed or certified by eBay, Inc.</p>{% endif %}
   </main>
   {% set cur = m.current.key if m.current else '' %}

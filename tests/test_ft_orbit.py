@@ -5,19 +5,24 @@ Run: .venv/bin/python tests/test_ft_orbit.py
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
 from datetime import date, timedelta
+from html.parser import HTMLParser
+from urllib.parse import urljoin
 
 WEB = "--web" in sys.argv
-D = tempfile.mkdtemp()
+PARITY = "--parity" in sys.argv  # redesigned pages vs the web ones, in its own data directory
+DUMP = "--dump" in sys.argv  # web UI: print the pages named on stdin (used by --parity)
+D = os.environ["FT_PARITY_DIR"] if DUMP else tempfile.mkdtemp()
 os.environ.update(DATA_DIR=f"{D}/data", CONFIG_DIR=f"{D}/config", AUTH_MODE="none")
 os.environ.pop("FLIPTRACK_HIDE_EBAY", None)
 os.environ.pop("FLIPTRACK_UI", None)
-if not WEB:
+if not (WEB or DUMP):
     os.environ["FLIPTRACK_UI"] = "orbit"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -89,6 +94,357 @@ def pages(ids: dict) -> list[str]:
 
 
 EBAY = ["/listings", "/automations", "/settings/ebay"]
+
+
+# ---------- parity: nothing on a redesigned page is lost against the web template
+
+VOID = {"input", "img", "br", "hr", "meta", "link", "source", "wbr"}
+
+
+def frame(tag: str, a: dict) -> bool:
+    """The navigation frame, which differs on purpose."""
+    cls = (a.get("class") or "").split()
+    return (tag == "aside" and "side" in cls) or (tag == "header" and "mtop" in cls) or \
+        (tag == "nav" and bool({"ft-bottom", "ft-tabs", "ot-sections"} & set(cls)))
+
+
+class Page(HTMLParser):
+    """Forms (with their fields), links and script hooks of a page's content."""
+
+    def __init__(self, html: str, at: str = "/"):
+        super().__init__()
+        self.at = at  # relative links ("?tab=x") are compared as the address they lead to
+        self.stack, self.skip = [], None
+        self.forms, self.links, self.hooks, self.by_id, self.loose = [], set(), set(), {}, []
+        self.form = self.field = self.option = None
+        self.feed(html)
+        for owner, f in self.loose:  # <button form="id">
+            self.by_id[owner]["fields"].add(f)
+
+    def handle_starttag(self, tag, attrs):
+        a = {k: v if v is not None else "" for k, v in attrs}
+        if tag not in VOID:
+            self.stack.append(tag)
+        if self.skip is None and frame(tag, a):
+            self.skip = len(self.stack)
+        if self.skip is not None:
+            return
+        for k, v in a.items():
+            if k.startswith(("data-", "on")) and k != "data-nav-toggle":
+                self.hooks.add((k, " ".join(v.split())))
+            elif k == "id":
+                self.hooks.add(("id", v))
+        if tag == "a" and "href" in a:
+            href = a["href"]
+            self.links.add((href if href.startswith("#") else urljoin(self.at, href), a.get("target", "")))
+        elif tag == "form":
+            self.form = {"to": (a.get("method", "get").lower(), a.get("action", "(same page)")), "fields": set(),
+                         "attrs": {(k, v) for k, v in a.items() if k in ("enctype", "target", "data-confirm")}}
+            self.forms.append(self.form)
+            if a.get("id"):
+                self.by_id[a["id"]] = self.form
+        elif tag in ("input", "select", "textarea", "button"):
+            kind = a.get("type", "submit" if tag == "button" else "text") if tag in ("input", "button") else tag
+            value = "*" if a.get("name") == "_csrf" else a.get("value", "")
+            f = [a.get("name", ""), kind, value,
+                 tuple(sorted((k, a[k]) for k in ("required", "checked", "disabled", "formaction", "formtarget", "list",
+                                                  "accept", "min", "max", "step") if k in a))]
+            if tag in ("select", "textarea"):
+                self.field = f + [[]]
+            elif f[0] or a.get("formaction") or kind not in ("submit", "button"):
+                self._add(a, tuple(f))
+        elif tag == "option" and self.field:
+            self.option = [a.get("value"), "selected" in a, ""]
+
+    def _add(self, a, f):
+        if a.get("form"):
+            self.loose.append((a["form"], f))
+        elif self.form:
+            self.form["fields"].add(f)
+
+    def handle_data(self, data):
+        if self.option:
+            self.option[2] += data
+        elif self.field and self.field[1] == "textarea":
+            self.field[4].append(data)
+
+    def handle_endtag(self, tag):
+        if self.skip is None:
+            if tag == "option" and self.option:
+                value, selected, text = self.option
+                self.field[4].append((text.strip() if value is None else value, selected))
+                self.option = None
+            elif tag in ("select", "textarea") and self.field:
+                name, kind, value, flags, body = self.field
+                body = "".join(body) if kind == "textarea" else tuple(body)
+                self._add({}, (name, kind, value, flags, body))
+                self.field = None
+            elif tag == "form":
+                self.form = None
+        if tag in self.stack:
+            while self.stack.pop() != tag:
+                pass
+            if self.skip is not None and len(self.stack) < self.skip:
+                self.skip = None
+
+
+def lost(web: Page, ours: list[Page]) -> list[tuple]:
+    """What the web page offers that none of our renderings of it does."""
+    out = []
+    for f in web.forms:
+        same = [g for p in ours for g in p.forms if g["to"] == f["to"]]
+        if not same:
+            out.append(("form", f["to"]))
+            continue
+        out += [("field", f["to"], x) for x in f["fields"] - set().union(*(g["fields"] for g in same))]
+        out += [("form attribute", f["to"], x) for x in f["attrs"] - set().union(*(g["attrs"] for g in same))]
+    out += [("link", x) for x in web.links - set().union(*(p.links for p in ours))]
+    out += [("hook", x) for x in web.hooks - set().union(*(p.hooks for p in ours))]
+    return out
+
+
+SELECT_ALL = ("onclick", "document.querySelectorAll('.pick').forEach(c=>c.checked=this.checked)")
+
+
+def allowed(path: str, miss: tuple, html: str) -> bool:
+    """Intentional differences. Keep each one narrow and say why."""
+    # Shelves with none to list: an empty state replaces the table, so no "select all" box for zero rows.
+    if path.startswith("/locations") and 'class="pick"' not in html and \
+            miss in (("hook", SELECT_ALL), ("field", ("get", "/locations/labels"), ("", "checkbox", "", ()))):
+        return True
+    # Item page: "change" opened the shelf form with an inline onclick; the page's own script now does it
+    # from the #setloc link (which is still there and still checked).
+    if re.fullmatch(r"/inventory/\d+", path) and miss == ("hook", ("onclick", "document.getElementById('setloc').open=true")):
+        return True
+    # Deals: a row opens the side panel (/deals?tab=&sel=) instead of linking to the lead; the panel links to it.
+    # The panel's Negotiating / Skip form returns to the same tab *and selection*.
+    if path.startswith("/deals") and miss[0] == "field" and miss[2][0] == "back":
+        return True
+    # Home lists the four latest sales, the web one eight; "View all" leads to the rest.
+    if path == "/" and miss[0] == "link" and re.fullmatch(r"/sales/\d+", miss[1][0]) and 'href="/sales">View all' in html:
+        return True
+    # Test item page: "Copy" for the listing line was an inline onclick; app.js's data-copy does it now.
+    if re.fullmatch(r"/testing/\d+(\?.*)?", path) and miss[0] == "hook" and miss[1][0] == "onclick" \
+            and "'ft-listing'" in miss[1][1]:
+        return 'data-copy="ft-listing"' in html
+    return False
+
+
+def rich(db) -> dict:
+    """seed() plus every state the redesigned pages branch on."""
+    from app import config
+    from app.fliptrack import deals as DL
+    from app.fliptrack.models import ItemDetail, ItemStage, TestRun
+    from app.models import BulkBuy, Item, ItemEvent, Listing, Location, Sale
+    from app.util import utcnow
+
+    ids = seed(db)
+    today, now = date.today(), utcnow()
+    first = db.get(Item, ids["item"])
+    (config.DATA_DIR / "uploads" / "items").mkdir(parents=True, exist_ok=True)
+    (config.DATA_DIR / "uploads" / "items" / "p.png").write_bytes(b"png")
+    first.photo, first.sku, first.condition, first.brand = "items/p.png", "GPU-1", "Used", "EVGA"
+    first.source, first.notes, first.status, first.min_price = "Kijiji", "Two fans\nbox included", "listed", 200
+    first.relist_enabled, first.current_ebay_item_id = True, "111222333444"
+    db.add(ItemDetail(item_id=first.id, serial="21-P5-3657-KR"))
+    db.add(ItemStage(item_id=first.id, stage="ready"))
+    db.add(TestRun(item_id=first.id, kind="gpu", passed=True, max_temp_c=71, source="bench", run_at=now,
+                   log_path="x.log", results_json=json.dumps({"checks": {"driver": True, "stress": True}})))
+    db.add(ItemEvent(item_id=first.id, kind="note", detail="Cleaned and repasted"))
+    db.add(Listing(item_id=first.id, ebay_item_id="111222333444", title=first.title, price=250, status="active",
+                   start_time=now, promoted=True, watch_count=3))
+    lot = db.get(BulkBuy, ids["lot"])
+    lot.source, lot.notes = "Craigslist", "One owner"
+    spare = Location(code="L0002", name="Closet bin", description="Upstairs")
+    db.add(spare)
+    db.flush()
+    sold = Item(title="Sold 1070", category="GPU", cost=60, status="sold", quantity=1, quantity_sold=1,
+                bulk_buy_id=lot.id, location_id=spare.id, storage_location=spare.name, purchase_date=today)
+    off = Item(title="Dead board", status="written_off", quantity=1, written_off_at=today)
+    nocost = Item(title="Mystery box", status="unlisted", quantity=3)
+    db.add_all([sold, off, nocost])
+    db.flush()
+    db.add(Sale(marketplace="Kijiji", order_id="rich-1", title=sold.title, item_id=sold.id, sale_price=150,
+                sale_date=now, status="completed", source="manual"))
+    # one lead in each state the Deals page shows
+    for key, title, price, status in (("talking", "Zotac RTX 3070", 220, "negotiating"), ("passed", "PNY RTX 3060 12GB", 280, "skipped"),
+                                      ("novalue", "Sapphire RX 6600 XT", 120, "lead"), ("done", "Gigabyte RTX 3060 12GB", 140, "lead")):
+        lead, _ = DL.add_lead(db, {"title": title, "price": price, "url": f"https://example.com/ad/{key}"})
+        lead.status = status
+        ids["leads"][key] = lead.id
+    # the test bench: each stage, one item left untested, a failed run with everything the page can show
+    bench = {t: db.query(Item).filter_by(title=t).one() for t in ("OptiPlex 5060", "2x8GB DDR4", "RX 6600 MSI")}
+    for it, stage in zip(bench.values(), ("testing", "repair", "parts")):
+        db.add(ItemStage(item_id=it.id, stage=stage))
+    (config.DATA_DIR / "test_logs").mkdir(parents=True, exist_ok=True)
+    (config.DATA_DIR / "test_logs" / "x.log").write_text("log line", encoding="utf-8")
+    db.add(TestRun(item_id=bench["2x8GB DDR4"].id, kind="ram", passed=False, source="manual", run_at=now,
+                   results_json=json.dumps({"checks": {"detected": True, "memtest": False, "drives_smart": "n/a"},
+                                            "readings": {"size_gb": 16, "speed_mts": 3200}, "fail_reasons": ["memtest errors"],
+                                            "model": "Kingston", "host": "bench-pc", "tool": "memtester",
+                                            "serial_mismatch": "Item has S/N A, the test read B", "note": "one stick bad"})))
+    db.commit()
+    done = db.get(DL.Lead, ids["leads"]["done"])
+    DL.buy(db, done, 140)
+    db.commit()
+    ids.update(item=first.id, sold=sold.id, off=off.id, nocost=nocost.id, spare=spare.code, shelf_id=first.location_id,
+               unplaced=db.query(Item).filter_by(title="Corsair RM750").one().id)
+    return ids
+
+
+def parity_pages(ids: dict) -> list[str]:
+    lists = ["/", "/inventory", "/inventory?status=sold", "/inventory?status=all&q=zzz", "/inventory?missing=cost",
+             "/inventory/new", "/inventory/quick-edit", "/inventory/quick-edit?missing=&status=all", "/bulk-buys",
+             "/locations", "/locations?q=zzz", "/inventory/reconcile",
+             "/inventory/reconcile?submitted=1&scope=stock&sort=title&unplaced=1",
+             "/deals", "/deals?tab=review", "/deals?tab=bought", "/deals?tab=skipped"]
+    if not ids:
+        return lists
+    items = [ids[k] for k in ("item", "sold", "off", "nocost", "unplaced")]
+    return lists + [f"/inventory/{i}" for i in items] + [f"/inventory/{i}/edit" for i in items] + [
+        f"/inventory/new?bulk={ids['lot']}", f"/bulk-buys/{ids['lot']}", f"/locations/{ids['shelf']}",
+        f"/locations/{ids['shelf']}?put=1", f"/locations/{ids['shelf']}?q=Cor", f"/locations/{ids['spare']}",
+        f"/locations/labels?ids={ids['shelf_id']}", "/locations/labels?all=1&layout=4x6-1"]
+
+
+def bench_pages(ids: dict, admin: bool) -> list[str]:
+    """Test queue, test item pages, labels, both scanners (all scan modes) and, for admins, bench setup."""
+    lists = ["/testing", "/testing/scan", "/scan", "/scan?mode=put"]
+    lists += [f"/testing?stage={s}" for s in ("untested", "testing", "ready", "repair", "parts")]
+    if admin:
+        lists.append("/settings/fliptrack/bench")
+    if not ids:
+        return lists
+    bench = [ids[k] for k in ("item", "unplaced", "nocost", "sold")] + ids["bench"]
+    return lists + [f"/testing/{i}" for i in bench] + [
+        f"/testing/{ids['nocost']}?kind=psu", f"/testing/{ids['item']}?kind=storage",
+        f"/scan?mode=item&item={ids['item']}", f"/scan?mode=item&item={ids['unplaced']}",
+        f"/testing/labels?ids={ids['item']}", f"/testing/labels?pick={ids['item']}&pick={ids['unplaced']}&copies=8&skip=1&layout=2x1-1"]
+
+
+def sign_in(c, user: str | None):
+    """AUTH_MODE=local and a signed-in non-admin, or back to no sign-in (= admin)."""
+    from app import config
+
+    c.cookies.clear()
+    config.AUTH_MODE = "local" if user else "none"
+    if user:
+        r = c.post("/login", data={"_csrf": csrf(c.get("/login").text), "username": user, "password": "password123"},
+                   follow_redirects=False)
+        assert r.status_code == 303, r.status_code
+
+
+def compare(c, ids: dict, ebay: bool, user: str | None = None) -> int:
+    paths = bench_pages(ids, not user)
+    if not user:
+        paths = parity_pages(ids) + paths
+    env = {**os.environ, "FT_PARITY_DIR": D}
+    env.pop("FLIPTRACK_UI", None)
+    r = subprocess.run([sys.executable, os.path.abspath(__file__), "--dump"], input=json.dumps({"user": user, "paths": paths}),
+                       capture_output=True, text=True, env=env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    web = json.loads(r.stdout.rsplit("\n@@pages@@\n", 1)[1])
+    problems, checked = [], 0
+    for path in paths:
+        theirs = Page(web[path], path)
+        urls = [path]
+        if ids and path.startswith("/deals"):  # the panel shows one lead at a time: all selections together
+            join = "&" if "?" in path else "?"
+            urls += [f"{path}{join}sel={i}" for i in ids["leads"].values()]
+        ours = []
+        for u in urls:
+            res = c.get(u)
+            assert res.status_code == 200, (u, res.status_code)
+            assert "built-in method" not in res.text, u  # {{ row.items }} on a dict
+            ours.append(Page(res.text, u))
+        checked += len(theirs.forms) + len(theirs.links) + len(theirs.hooks)
+        miss = lost(theirs, ours)
+        if path.startswith("/deals"):
+            every = set().union(*(p.links for p in ours))
+            miss = [m for m in miss if not (m[0] == "link" and re.fullmatch(r"/deals/\d+", m[1][0]) and m[1] in every)]
+        problems += [(path, ebay, m) for m in miss if not allowed(path, m, res.text)]
+    assert not problems, "lost in the desktop UI:\n" + "\n".join(map(repr, problems))
+    return checked
+
+
+def check_parity():
+    from app import settings
+    from app.db import SessionLocal
+
+    with TestClient(app) as c:
+        from app.models import Item, User
+        from app.util import hash_password
+
+        with SessionLocal() as db:  # an admin already exists, so /setup doesn't take over
+            db.add_all([User(username="boss", password_hash=hash_password("password123")),
+                        User(username="helper", password_hash=hash_password("password123"), is_admin=False)])
+            db.commit()
+        total = 0
+        for ids in ({}, None):  # an empty database first, then every state
+            if ids is None:
+                with SessionLocal() as db:
+                    ids = rich(db)
+                    ids["bench"] = [db.query(Item).filter_by(title=t).one().id
+                                    for t in ("OptiPlex 5060", "2x8GB DDR4", "RX 6600 MSI")]
+            for hide in (True, False):
+                with SessionLocal() as db:
+                    settings.set_one(db, "FLIPTRACK_HIDE_EBAY", "true" if hide else "false")
+                total += compare(c, ids, not hide)
+        # no bench token yet (above), then with one; as admin and as a non-admin
+        for token in ("", "ftb_test"):
+            with SessionLocal() as db:
+                settings.set_one(db, "FLIPTRACK_BENCH_TOKEN", token)
+            settings.invalidate()
+            for user in (None, "helper"):
+                sign_in(c, user)
+                total += compare(c, ids, False, user)
+            sign_in(c, None)
+        assert "ftb_test" in c.get("/settings/fliptrack/bench").text
+
+        # bench and scan screens: no emoji, the scripts' element ids, and both scanners named in the rail
+        for p in bench_pages(ids, True):
+            html = c.get(p).text
+            assert not re.search("[\U0001F000-\U0001FAFF\u2600-\u27BF]", html), p
+            for href, name in (("/scan", "Shelf scan"), ("/testing/scan", "Test scan")):
+                assert re.search(f'href="{href}" class="ot-sub[^"]*"><span>{name}<', html), (p, name)
+        for p, names in (("/scan", "scanbox video scanmsg torch flip photo manual manualcode scanerr ot-nocam otscan"),
+                         ("/testing/scan", "scanbox video scanmsg q ot-nocam otscan")):
+            html = c.get(p).text
+            assert "/static/jsQR.js" in html and all(f'id="{n}"' in html for n in names.split()), p
+        # the comparison really sees things
+        item = Page(c.get(f"/inventory/{ids['item']}").text)
+        assert ("post", f"/inventory/{ids['item']}/delete") in [f["to"] for f in item.forms]
+        assert lost(item, [Page("<main></main>")]) and not lost(item, [item])
+        assert total > 500, total
+
+        # title first, then the section tabs
+        for p, title in (("/inventory", ">Items</h1>"), ("/bulk-buys", ">Lots</h1>"), ("/sales", "</h1>")):
+            html = c.get(p).text
+            assert html.index(title) < html.index('class="ot-sections"'), p
+        # the item page's tabs have their panes, and everything is in the served HTML
+        html = c.get(f"/inventory/{ids['item']}").text
+        for name in ("overview", "tests", "sales", "history"):
+            assert f'href="#{name}"' in html and f'data-pane="{name}"' in html, name
+        for want in ("21-P5-3657-KR", "71°C max", "Cleaned and repasted", "Kelowna tower", f"--item {ids['item']}"):
+            assert want in html, want
+        # the label page's sheet is the same as the web one; only screen styles and button text differ
+        a, b = (open(os.path.join(ROOT, "app", *p, "labels_print.html"), encoding="utf-8").read()
+                for p in (("templates",), ("fliptrack", "templates_orbit")))
+        assert a[a.index('<div class="sheets">'):a.index('<div class="tips')] in b
+        assert a[a.index("<style>"):a.index("</style>")] in b
+
+
+def dump():
+    job = json.load(sys.stdin)
+    paths = job["paths"]
+    with TestClient(app) as c:
+        sign_in(c, job["user"])
+        out = {}
+        for p in paths:
+            r = c.get(p)
+            assert r.status_code == 200 and "orbit.css" not in r.text, (p, r.status_code)
+            out[p] = r.text
+    print("\n@@pages@@\n" + json.dumps(out))
 
 
 def check_web():
@@ -245,12 +601,17 @@ def main():
         finally:
             config.AUTH_MODE = "none"
 
-    r = subprocess.run([sys.executable, os.path.abspath(__file__), "--web"], capture_output=True, text=True)
-    assert r.returncode == 0, r.stdout + r.stderr
+    for mode in ("--web", "--parity"):
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), mode], capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout + r.stderr
 
 
 if __name__ == "__main__":
-    if WEB:
+    if DUMP:
+        dump()
+    elif PARITY:
+        check_parity()
+    elif WEB:
         check_web()
     else:
         main()

@@ -135,7 +135,8 @@ def install(app: FastAPI) -> None:
     loaders = [web.templates.env.loader, FileSystemLoader(str(HERE / "templates"))]
     if orbit.ON:  # desktop UI: its templates (base.html included) win
         loaders.insert(0, FileSystemLoader(str(HERE / "templates_orbit")))
-        web.templates.env.filters["whole"] = orbit.whole
+        web.templates.env.filters.update(whole=orbit.whole, under_title=orbit.under_title)
+        web.templates.env.globals["ot_item"] = orbit.item_view
     web.templates.env.loader = ChoiceLoader(loaders)
     web.templates.env.globals["ft"] = _Ft()
     _brand()
