@@ -252,6 +252,35 @@ body.no-ebay .main a[href="/automations"],body.no-ebay .main a[href^="/settings/
 .ot-typed input[type=text]{flex:1;min-width:180px;width:auto;min-height:44px;font-size:16px}
 @media(max-width:1000px){.ot-scan{grid-template-columns:minmax(0,560px)}}
 
+/* ---------- Sales, Books, Alerts, Settings (flipdesk's own markup) ---------- */
+/* Flat sections under thin rules instead of boxes, like the screens above. */
+.main .card{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;padding:14px 0 6px}
+.main :is(.topbar,.ot-sections,.tabs)+.card,.main :is(.topbar,.ot-sections)+.grid>.card,
+.main :is(.topbar,.ot-sections)+.grid>div>.card:first-child{border-top:0;padding-top:0}
+/* A table inside a two-column grid keeps to its own height. */
+.main .grid>.tbl{align-self:start}
+.main .tbl{border:0;border-top:1px solid var(--line);border-radius:0;background:transparent}
+.main .tbl th{background:transparent;font-size:12px}
+.main .tbl tr:last-child td{border-bottom:1px solid var(--rule)}
+.main .tbl .card{border:0;padding:0}
+.main .card.tbl{border-top:1px solid var(--line);padding:14px 0 0}
+.main .step{border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;padding-left:42px;padding-right:0}
+.main .step:before{left:0}
+/* Number tiles: one ruled strip (.ot-stats on the Stock pages). */
+.main .grid:has(>.kpi){gap:0;margin-bottom:16px;border:1px solid var(--line);border-radius:4px;background:var(--panel);overflow:hidden}
+.main .grid>.card.kpi{border:0;margin:0;padding:12px 16px;box-shadow:1px 0 0 var(--rule),0 1px 0 var(--rule)}
+/* A page's own tabs (settings groups) read as chips under the section tabs. */
+.main .ot-sections~.tabs{gap:6px;border:0;margin-bottom:14px}
+.main .ot-sections~.tabs a{padding:4px 10px;border:1px solid transparent;border-radius:3px;font-size:12px}
+.main .ot-sections~.tabs a.on{border-color:var(--line);background:#181818}
+.main pre,.main .qr{border-radius:3px!important}
+::file-selector-button{margin-right:10px;padding:6px 12px;border:1px solid #444;border-radius:3px;background:transparent;color:var(--ink);font:inherit;cursor:pointer}
+
+/* Nothing to install: this is the app. */
+.orbit .js-install,.orbit .card:has(.js-install-status){display:none!important}
+/* The app window has no passkeys (no PublicKeyCredential): base.html marks it, app.js hides the buttons. */
+.ot-nopk #passkeys>.sub,.ot-nopk .js-pk,.ot-nopk .js-pk+h3{display:none!important}
+
 /* ---------- narrow window / phone ---------- */
 @media(max-width:760px){
   .mtop{background:#000;border-bottom:1px solid #242424}

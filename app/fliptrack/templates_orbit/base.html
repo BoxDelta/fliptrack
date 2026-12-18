@@ -17,6 +17,15 @@
 <script src="/static/chart.umd.min.js?v={{ V }}" defer></script>
 <script src="/static/app.js?v={{ V }}" defer></script>
 {% if ft.stars %}<script src="/ft-static/sky.js?v={{ V }}" defer></script>{% endif %}
+<script>
+/* The app window (WebKitGTK) has no passkeys; a web browser pointed here still does. */
+if (!window.PublicKeyCredential) {
+  document.documentElement.classList.add('ot-nopk');
+  document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('.js-pk-unsupported').forEach((p) => {
+    p.textContent = "Passkeys don't work in the app window. Use an authenticator app or a recovery code here; add and use passkeys from a web browser.";
+  }));
+}
+</script>
 </head>
 <body{% if ft.hide_ebay %} class="no-ebay"{% endif %}>
 {% macro mark() %}<svg class="ot-mark" aria-hidden="true" width="22" height="22" viewBox="0 0 22 22"><path d="M11 2l8 5v8l-8 5-8-5V7z"/><path d="M7 10l4-3 4 3M15 13l-4 3-4-3"/></svg>{% endmacro %}

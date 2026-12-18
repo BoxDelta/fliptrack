@@ -223,6 +223,14 @@ def allowed(path: str, miss: tuple, html: str) -> bool:
     # Home lists the four latest sales, the web one eight; "View all" leads to the rest.
     if path == "/" and miss[0] == "link" and re.fullmatch(r"/sales/\d+", miss[1][0]) and 'href="/sales">View all' in html:
         return True
+    # FlipTrack settings: theme and simple menu are web-only settings (the desktop page has Starfield instead).
+    if path == "/settings/fliptrack":
+        web_only = ("FLIPTRACK_THEME", "FLIPTRACK_SIMPLE_NAV")
+        if miss[0] == "field" and miss[2][0] in web_only or miss in [("hook", ("id", f"f_{k}")) for k in web_only]:
+            return True
+    # Two-factor setup: each sign-in gets its own new secret, so the authenticator link differs.
+    if path == "/account/mfa" and miss[0] == "link" and miss[1][0].startswith("otpauth:"):
+        return True
     # Test item page: "Copy" for the listing line was an inline onclick; app.js's data-copy does it now.
     if re.fullmatch(r"/testing/\d+(\?.*)?", path) and miss[0] == "hook" and miss[1][0] == "onclick" \
             and "'ft-listing'" in miss[1][1]:
@@ -235,7 +243,7 @@ def rich(db) -> dict:
     from app import config
     from app.fliptrack import deals as DL
     from app.fliptrack.models import ItemDetail, ItemStage, TestRun
-    from app.models import BulkBuy, Item, ItemEvent, Listing, Location, Sale
+    from app.models import BulkBuy, Expense, Item, ItemEvent, JobRun, Listing, Location, MileageEntry, Sale
     from app.util import utcnow
 
     ids = seed(db)
@@ -283,6 +291,16 @@ def rich(db) -> dict:
                                             "readings": {"size_gb": 16, "speed_mts": 3200}, "fail_reasons": ["memtest errors"],
                                             "model": "Kingston", "host": "bench-pc", "tool": "memtester",
                                             "serial_mismatch": "Item has S/N A, the test read B", "note": "one stick bad"})))
+    # books, alerts and job runs: a row of each, so their edit / delete controls render
+    (config.DATA_DIR / "uploads" / "receipts").mkdir(parents=True, exist_ok=True)
+    (config.DATA_DIR / "uploads" / "receipts" / "r.png").write_bytes(b"png")
+    expense = Expense(expense_date=today, category="Supplies", amount=18.5, description="Bags", vendor="Staples",
+                      receipt="receipts/r.png")
+    trip = MileageEntry(trip_date=today, miles=22, purpose="Pickup", start_location="Vernon", end_location="Kelowna",
+                        round_trip=True)
+    db.add_all([expense, trip, JobRun(job="backup", started=now, finished=now, status="error", message="disk full")])
+    db.flush()
+    ids.update(expense=expense.id, trip=trip.id)
     db.commit()
     done = db.get(DL.Lead, ids["leads"]["done"])
     DL.buy(db, done, 140)
@@ -322,22 +340,39 @@ def bench_pages(ids: dict, admin: bool) -> list[str]:
         f"/testing/labels?ids={ids['item']}", f"/testing/labels?pick={ids['item']}&pick={ids['unplaced']}&copies=8&skip=1&layout=2x1-1"]
 
 
+def report_pages(ids: dict, ebay: bool) -> list[str]:
+    """Sales, Books, Alerts, Settings, the full report and the Deals subpages (phase 4)."""
+    out = ["/reports/overview", "/reports/overview?period=30d", "/sales", "/sales?period=all&q=zzz", "/sales/new",
+           "/reports/income", "/reports/tax", "/reports/tax?method=cash", "/ledger", "/mileage", "/notifications",
+           "/issues", "/settings", "/settings?tab=about", "/settings?tab=users", "/settings?tab=alerts",
+           "/settings?tab=tax", "/settings?tab=system", "/settings?tab=auth", "/settings?tab=oidc",
+           "/settings/fliptrack", "/settings/fliptrack/phone", "/settings/fliptrack/leads", "/data", "/jobs",
+           "/deals/new", "/deals/models", "/deals/models?try_title=RTX+3070", "/privacy"]
+    if ebay:
+        out += ["/listings", "/automations", "/settings/ebay"]
+    if ids:
+        out += [f"/sales/{ids['sale']}", f"/ledger?edit={ids['expense']}", f"/mileage?edit={ids['trip']}"]
+        out += [f"/deals/{i}" for i in ids["leads"].values()]
+    return out
+
+
 def sign_in(c, user: str | None):
-    """AUTH_MODE=local and a signed-in non-admin, or back to no sign-in (= admin)."""
+    """AUTH_MODE=local and a signed-in non-admin ("" = signed out), or back to no sign-in (None = admin)."""
     from app import config
 
     c.cookies.clear()
-    config.AUTH_MODE = "local" if user else "none"
+    config.AUTH_MODE = "none" if user is None else "local"
     if user:
         r = c.post("/login", data={"_csrf": csrf(c.get("/login").text), "username": user, "password": "password123"},
                    follow_redirects=False)
         assert r.status_code == 303, r.status_code
 
 
-def compare(c, ids: dict, ebay: bool, user: str | None = None) -> int:
-    paths = bench_pages(ids, not user)
-    if not user:
-        paths = parity_pages(ids) + paths
+def compare(c, ids: dict, ebay: bool, user: str | None = None, paths: list[str] | None = None) -> int:
+    if paths is None:
+        paths = bench_pages(ids, not user)
+        if not user:
+            paths = parity_pages(ids) + report_pages(ids, ebay) + paths
     env = {**os.environ, "FT_PARITY_DIR": D}
     env.pop("FLIPTRACK_UI", None)
     r = subprocess.run([sys.executable, os.path.abspath(__file__), "--dump"], input=json.dumps({"user": user, "paths": paths}),
@@ -400,6 +435,20 @@ def check_parity():
                 total += compare(c, ids, False, user)
             sign_in(c, None)
         assert "ftb_test" in c.get("/settings/fliptrack/bench").text
+        # account and two-factor setup (signed in), sign-in page (signed out)
+        for user, paths in (("boss", ["/account", "/account/mfa"]), ("", ["/login"])):
+            sign_in(c, user)
+            total += compare(c, ids, False, user, paths)
+        sign_in(c, "boss")
+        for p in ("/account", "/account/mfa"):
+            assert "classList.add('ot-nopk')" in c.get(p).text, p  # no passkey buttons in the app window
+        sign_in(c, None)
+        # recovery codes only show after a POST: the override must be the web page minus its emoji
+        for name, web, ours in (("recovery_codes.html", "templates", " \U0001F389"),
+                                ("ft_settings.html", "fliptrack/templates", "\U0001F4F1 ")):
+            a = open(os.path.join(ROOT, "app", web, name), encoding="utf-8").read()
+            b = open(os.path.join(ROOT, "app", "fliptrack", "templates_orbit", name), encoding="utf-8").read()
+            assert a.replace(ours, "") == b, name
 
         # bench and scan screens: no emoji, the scripts' element ids, and both scanners named in the rail
         for p in bench_pages(ids, True):
@@ -470,6 +519,60 @@ def check_web():
         c.post("/settings/fliptrack/save", data={"_csrf": csrf(html), "FLIPTRACK_HIDE_EBAY": "on"})
         assert settings.get("FLIPTRACK_STARS") is True
         assert "Deal inbox</h1>" in c.get("/deals").text
+
+
+def walk(c) -> tuple[set[str], set[str]]:
+    """Everything reachable by clicking from Home: addresses linked (or GET forms) and POST form targets."""
+    todo, seen, links, posts = ["/"], {}, set(), set()
+    while todo:
+        url = todo.pop()
+        kind = re.sub(r"\d+", "N", url)
+        seen[kind] = seen.get(kind, 0) + 1
+        if seen[kind] > 3:
+            continue
+        r = c.get(url)
+        if "text/html" not in r.headers.get("content-type", ""):
+            continue
+        html = r.text
+        found = [urljoin(url, h.replace("&amp;", "&")) for h in re.findall(r'<a\b[^>]*?\shref="([^"#][^"]*)"', html)]
+        for tag in re.findall(r"<form\b[^>]*>", html):
+            action = re.search(r'action="([^"]*)"', tag)
+            action = urljoin(url, action.group(1)) if action else url.split("?")[0]
+            (posts if 'method="post"' in tag else links).add(action)
+        for h in found:
+            links.add(h)
+            if h.startswith("/") and not h.startswith(("/logout", "/data/export", "/data/sample", "/data/backups")):
+                todo.append(h)
+    return ({re.sub(r"/(\d+|L\d+)(?=[/?.]|$)", "/N", u) for u in links},
+            {re.sub(r"/\d+(?=/|$)", "/N", u.split("?")[0]) for u in posts})
+
+
+# The feature map: what must be one or more clicks from Home (admin, signed in, eBay hidden).
+FEATURES = (
+    "/reports/overview", "/deals?tab=review", "/deals?tab=bought", "/deals?tab=skipped", "/deals/N", "/deals/new",
+    "/deals/models", "/settings/fliptrack/leads", "/inventory", "/inventory/new", "/inventory/quick-edit",
+    "/inventory/N", "/inventory/N/edit", "/bulk-buys", "/bulk-buys/N", "/locations", "/locations/N",
+    "/locations/labels", "/inventory/reconcile", "/inventory/reconcile.pdf", "/testing", "/testing/N",
+    "/testing/labels", "/settings/fliptrack/bench", "/scan", "/testing/scan", "/sales", "/sales/new", "/sales/N",
+    "/reports/income", "/reports/tax", "/ledger", "/mileage", "/notifications", "/issues", "/settings/fliptrack",
+    "/settings/fliptrack/phone", "/settings", "/settings?tab=users", "/settings?tab=about", "/settings?tab=auth", "/settings?tab=alerts", "/settings?tab=tax", "/settings?tab=system",
+    "/settings?tab=oidc",
+    "/data", "/data/export/inventory.csv", "/data/export-all.json.gz", "/jobs", "/account", "/account/mfa",
+)
+ACTIONS = (
+    "/deals/N", "/deals/N/buy", "/deals/N/status", "/deals/new", "/deals/models", "/inventory/quick-edit",
+    "/inventory/new", "/inventory/N/edit", "/inventory/N/delete", "/inventory/N/writeoff", "/inventory/N/note",
+    "/inventory/N/merge", "/sales/new", "/sales/N/edit", "/sales/N/delete", "/ledger/save", "/ledger/N/delete",
+    "/mileage/save", "/mileage/N/delete", "/notifications/read", "/settings/fliptrack/save",
+    "/data/import/inventory", "/data/restore", "/data/backup-now", "/account/password",
+)
+
+
+def check_features(c):
+    links, posts = walk(c)
+    missing = [f for f in FEATURES if f not in links and not any(u.startswith(f + "?") for u in links)]
+    assert not missing, ("not reachable from Home", missing, sorted(links))
+    assert not set(ACTIONS) - posts, ("no form for", set(ACTIONS) - posts, sorted(posts))
 
 
 def main():
@@ -606,6 +709,26 @@ def main():
     for mode in ("--web", "--parity"):
         r = subprocess.run([sys.executable, os.path.abspath(__file__), mode], capture_output=True, text=True)
         assert r.returncode == 0, r.stdout + r.stderr
+    r = subprocess.run([sys.executable, os.path.abspath(__file__), "--walk"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def check_walk():
+    from app import config
+    from app.db import SessionLocal
+    from app.models import User
+    from app.util import hash_password
+
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            db.add(User(username="boss", password_hash=hash_password("password123")))
+            db.commit()
+            rich(db)
+        sign_in(c, "boss")
+        try:
+            check_features(c)
+        finally:
+            config.AUTH_MODE = "none"
 
 
 if __name__ == "__main__":
@@ -615,6 +738,8 @@ if __name__ == "__main__":
         check_parity()
     elif WEB:
         check_web()
+    elif "--walk" in sys.argv:
+        check_walk()
     else:
         main()
         print("test_ft_orbit: all checks passed")
