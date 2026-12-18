@@ -1,0 +1,49 @@
+# FlipTrack desktop (preview)
+
+A Tauri window around the unchanged web app, with the server running as a systemd user service.
+The preview listens on `127.0.0.1:8093` with its own copy of the data. The Docker FlipTrack
+and its menu entry are not touched.
+
+Commands below work in fish, from the repository root.
+
+## Install or update
+
+    desktop/install.sh
+
+No sudo. Needs `uv`, `cargo` and the Tauri/WebKitGTK build libraries. Re-running updates the
+program and restarts the service. Data, config and the env file are never overwritten.
+The first install copies `data/` and `config/` from `/home/box/Projects/fliptrack`; to use
+another folder:
+
+    env FLIPTRACK_SOURCE=/path/to/fliptrack desktop/install.sh
+
+## Uninstall
+
+    desktop/uninstall.sh
+
+Keeps the data, config, window sign-in and env file.
+
+## Where things are
+
+| What | Path |
+|---|---|
+| Program | `~/.local/share/fliptrack/{app,venv,bin}` |
+| Data and config | `~/.local/share/fliptrack/{data,config}` |
+| Host, port, time zone | `~/.config/fliptrack/env` |
+| Service | `~/.config/systemd/user/fliptrack.service` |
+| Launcher | `~/.local/bin/fliptrack-desktop` |
+
+After editing the env file:
+
+    systemctl --user restart fliptrack
+
+## Status and logs
+
+    systemctl --user status fliptrack
+    journalctl --user -u fliptrack -e
+
+## Development
+
+    desktop/run-trial.sh           # trial window on a throwaway copy
+    desktop/run-trial.sh --probe   # automated window checks
+    desktop/test-install.sh        # install and uninstall in a temporary HOME

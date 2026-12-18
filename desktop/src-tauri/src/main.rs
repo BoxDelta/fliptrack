@@ -1,4 +1,4 @@
-//! Phase 0 spike: a Tauri window around the FlipTrack web app served by uvicorn.
+//! A Tauri window around the FlipTrack web app served by uvicorn.
 //! The page is treated as a plain website: it gets no Tauri commands (no capabilities).
 
 use std::path::PathBuf;
@@ -18,6 +18,9 @@ use webkit2gtk::{
 };
 
 const DEFAULT_URL: &str = "http://127.0.0.1:8093/";
+const TITLE: &str = "FlipTrack (preview)";
+/// Argument the installed launcher uses to hand over the desktop's activation token.
+const TOKEN_ARG: &str = "--activation-token=";
 const PROBE_TIMEOUT: Duration = Duration::from_secs(40);
 
 struct Ctx {
@@ -151,7 +154,7 @@ fn open_window(app: &AppHandle, ctx: &Arc<Ctx>, label: &str, url: Url) -> tauri:
     let (app_new, shown_load) = (app.clone(), shown.clone());
 
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
-        .title("FlipTrack")
+        .title(TITLE)
         .inner_size(1280.0, 800.0)
         .min_inner_size(900.0, 640.0)
         .background_color(Color(13, 17, 23, 255))
@@ -249,6 +252,35 @@ fn open_window(app: &AppHandle, ctx: &Arc<Ctx>, label: &str, url: Url) -> tauri:
     setup_webkit(&window, ctx.clone(), shown)
 }
 
+/// Bring the running window forward when the app is opened again.
+fn focus_main(app: &AppHandle, args: Vec<String>) {
+    let token = args
+        .iter()
+        .find_map(|a| a.strip_prefix(TOKEN_ARG))
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned);
+    let handle = app.clone();
+    let queued = app.run_on_main_thread(move || {
+        let Some(window) = handle.get_webview_window("main") else {
+            return;
+        };
+        println!("FOCUS");
+        let _ = window.unminimize();
+        let _ = window.show();
+        #[cfg(target_os = "linux")]
+        if let (Some(token), Ok(gtk_window)) = (&token, window.gtk_window()) {
+            use gtk::prelude::GtkWindowExt;
+            // Wayland only lets a window take focus with a token from the launch.
+            gtk_window.set_startup_id(token);
+            gtk_window.present();
+        }
+        let _ = window.set_focus();
+    });
+    if let Err(e) = queued {
+        eprintln!("could not focus the window: {e}");
+    }
+}
+
 fn main() {
     let raw = std::env::var("FLIPTRACK_URL").ok().filter(|v| !v.is_empty());
     let home = Url::parse(raw.as_deref().unwrap_or(DEFAULT_URL)).expect("FLIPTRACK_URL is not a URL");
@@ -265,7 +297,15 @@ fn main() {
         downloads_pending: AtomicUsize::new(0),
     });
 
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // Only the installed launcher asks for this, so trial and probe runs stay separate.
+    if std::env::var_os("FLIPTRACK_SINGLE_INSTANCE").is_some() && ctx.probe.is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            focus_main(app, args)
+        }));
+    }
+
+    builder
         .on_window_event(|window, event| {
             // Closing the main window quits, even with popups open.
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
