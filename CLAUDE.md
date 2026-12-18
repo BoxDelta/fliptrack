@@ -13,7 +13,7 @@ for t in tests/test_{app,auth,adfees,linking,locations,recon}.py; do FLIPTRACK_H
 docker compose up --build    # container on :8080, data in ./data and ./config
 ```
 
-Lead feeds (n8n, `~/n8n` on box's laptop): parsing is `app/fliptrack/feeds/alerts.js`. After changing it, run `.venv/bin/python app/fliptrack/feeds/build_workflow.py`, then re-import: `docker cp app/fliptrack/feeds/n8n-lead-feeds.json n8n:/tmp/wf.json && docker exec n8n n8n import:workflow --input=/tmp/wf.json` (fixed id, so it replaces the old copy; re-pick its credentials in n8n). Never create n8n credentials or API keys yourself.
+Lead feed (box's laptop): a systemd user timer runs `app/fliptrack/feeds/poll.js`, which parses alert emails with `alerts.js` and posts to port 8092. After changing either, run `./desktop/install-leads.sh`. The n8n workflow is switched off; `tests/test_ft_feeds.py` still checks its file, so also run `build_workflow.py` after changing `alerts.js`. Never create n8n credentials or API keys yourself.
 
 - Tests are plain scripts (`if __name__ == "__main__"`), not pytest functions; each makes its own temp DATA_DIR. `tests/test_passkeys_browser.py` needs Playwright — skip it.
 - Upstream flipdesk code has ~19 pre-existing E/F lint hits; do not fix them (keeps upstream diffs small).

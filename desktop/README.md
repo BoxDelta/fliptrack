@@ -51,3 +51,11 @@ After editing the env file:
     desktop/run-trial.sh           # trial window on a throwaway copy
     desktop/run-trial.sh --probe   # automated window checks
     desktop/test-install.sh        # install and uninstall in a temporary HOME
+
+## Lead feed (no n8n)
+
+`./desktop/install-leads.sh` runs `app/fliptrack/feeds/poll.js` every 5 minutes from a systemd user timer: AgentMail
+alert emails go to FlipTrack on port 8092. The keys are in `~/.config/fliptrack/leads.env` (chmod 600), copied once
+from n8n and never overwritten. Rerun the script after changing `alerts.js` or `poll.js`. If you make a new leads
+token in FlipTrack, put it in that file. Log: `journalctl --user -u fliptrack-leads -n 20`. Turn the n8n workflow
+"FlipTrack: Kijiji + Craigslist leads" off so there is only one feed.
